@@ -123,7 +123,7 @@ NARRATION REQUIREMENTS:
 - Make it conversational and easy to understand.
 - Explain technical concepts in simple Hindi.
 - Avoid unnecessary English words.
-- Use English technical terms only when they are commonly used.
+- Use English technical terms only when commonly used.
 - End with an interesting conclusion or question.
 
 SUBTITLE REQUIREMENTS:
@@ -137,19 +137,14 @@ RETURN EXACTLY ONE VALID JSON OBJECT:
 
 {{
     "title": "English title, maximum 65 characters",
-
     "description": "Interesting English description",
-
     "tags": [
         "technology",
         "future",
         "gadgets"
     ],
-
     "narration_hi": "Complete Hindi narration in Devanagari",
-
     "fact_note": "Explain established facts and uncertain claims",
-
     "scenes": [
         {{
             "visual_prompt": "Detailed cinematic 3D visual prompt",
@@ -161,12 +156,12 @@ RETURN EXACTLY ONE VALID JSON OBJECT:
 
 SCENE REQUIREMENTS:
 
-Create exactly 5 scenes.
-
-Each scene must have:
-- visual_prompt
-- caption_en
-- narration_line_hi
+- Generate EXACTLY 5 scenes.
+- Do not generate 4, 6, 7 or any other number.
+- Each scene must contain:
+  visual_prompt
+  caption_en
+  narration_line_hi
 
 VISUAL PROMPT REQUIREMENTS:
 
@@ -179,6 +174,7 @@ VISUAL PROMPT REQUIREMENTS:
 - No text.
 - No logos.
 - No watermark.
+- Show clear visual action or movement in each scene.
 
 FACT CHECKING:
 
@@ -195,8 +191,8 @@ IMPORTANT:
 - No trailing commas.
 - No Markdown.
 - No explanations outside JSON.
-- Exactly 5 scenes.
 - Return valid JSON only.
+- EXACTLY 5 scenes.
 """
 
     messages = [
@@ -208,7 +204,7 @@ IMPORTANT:
                 "Write natural Hindi narration in Devanagari "
                 "with accurate, concise English subtitles. "
                 "Generate engaging and factually responsible content. "
-                "Always return valid JSON."
+                "Always return valid JSON containing exactly five scenes."
             )
         },
         {
@@ -239,12 +235,26 @@ IMPORTANT:
     if not isinstance(data["scenes"], list):
         raise RuntimeError("Scenes must be a list.")
 
-    if len(data["scenes"]) != 5:
+    # Handle Groq returning more than five scenes.
+    if len(data["scenes"]) < 5:
         raise RuntimeError(
-            f"Expected 5 scenes, received {len(data['scenes'])}."
+            f"Expected at least 5 scenes, received {len(data['scenes'])}."
         )
 
+    if len(data["scenes"]) > 5:
+        print(
+            f"Groq generated {len(data['scenes'])} scenes. "
+            "Keeping the first 5."
+        )
+        data["scenes"] = data["scenes"][:5]
+
+    # Validate all five scenes.
     for index, scene in enumerate(data["scenes"]):
+
+        if not isinstance(scene, dict):
+            raise RuntimeError(
+                f"Scene {index + 1} must be a JSON object."
+            )
 
         for field in [
             "visual_prompt",
@@ -270,6 +280,9 @@ IMPORTANT:
         raise RuntimeError(
             f"Hindi narration is too short: {word_count} words."
         )
+
+    if not isinstance(data["tags"], list):
+        raise RuntimeError("Tags must be a list.")
 
     print("\nHindi script generated successfully!")
     print("Title:", data["title"])

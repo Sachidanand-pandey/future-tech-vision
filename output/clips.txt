@@ -1,0 +1,5 @@
+file 'C:/Users/ADMIN/Downloads/future_tech_shorts_project/future_tech_shorts/output/normalized_01.mp4'
+file 'C:/Users/ADMIN/Downloads/future_tech_shorts_project/future_tech_shorts/output/normalized_02.mp4'
+file 'C:/Users/ADMIN/Downloads/future_tech_shorts_project/future_tech_shorts/output/normalized_03.mp4'
+file 'C:/Users/ADMIN/Downloads/future_tech_shorts_project/future_tech_shorts/output/normalized_04.mp4'
+file 'C:/Users/ADMIN/Downloads/future_tech_shorts_project/future_tech_shorts/output/normalized_05.mp4'

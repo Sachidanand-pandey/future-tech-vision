@@ -1,0 +1,19 @@
+﻿1
+00:00:00,000 --> 00:00:07,723
+Imagine a battery that lights up your drive
+
+2
+00:00:07,723 --> 00:00:15,446
+Solid electrolyte = safer, cooler
+
+3
+00:00:15,446 --> 00:00:23,170
+Higher energy density, faster charge
+
+4
+00:00:23,170 --> 00:00:30,893
+Lightweight, durable design
+
+5
+00:00:30,893 --> 00:00:38,616
+Could this be the new standard?

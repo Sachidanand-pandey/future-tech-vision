@@ -1,4 +1,3 @@
-
 import bpy
 import sys
 import json
@@ -30,7 +29,6 @@ END = 96
 W = 540
 H = 960
 
-
 # --------------------------------------------------
 # MATERIALS
 # --------------------------------------------------
@@ -60,7 +58,6 @@ GREEN = mat("Energy green", (.02, .75, .28), .25, .8)
 GOLD = mat("Warm amber", (.95, .36, .035), .45, .2)
 WHITE = mat("Soft white", (.8, .88, 1), .1)
 PURPLE = mat("Violet", (.28, .08, .7), .4, .35)
-
 
 # --------------------------------------------------
 # OBJECT HELPERS
@@ -285,7 +282,7 @@ def setup(index):
         ((1, 4, 5), 1200, 3, (.12, .38, 1))
     ]
 
-    for loc, energy, size, color in lights:
+    for light_index, (loc, energy, size, color) in enumerate(lights):
         bpy.ops.object.light_add(type="AREA", location=loc)
 
         l = bpy.context.object
@@ -293,6 +290,9 @@ def setup(index):
         l.data.shape = "DISK"
         l.data.size = size
         l.data.color = color
+
+        if hasattr(l.data, "use_shadow"):
+            l.data.use_shadow = (light_index == 0)
 
     starts = [
         (7, -11, 5.5),
@@ -526,9 +526,7 @@ def ev(i):
             )
 
             animate_rot(o)
-
-
-# --------------------------------------------------
+            # --------------------------------------------------
 # SPACE SCENES
 # --------------------------------------------------
 
@@ -1078,6 +1076,10 @@ def science(i):
             )
 
 
+# --------------------------------------------------
+# SCENE BUILDERS
+# --------------------------------------------------
+
 BUILDERS = {
     "ev": ev,
     "space": space,
@@ -1085,8 +1087,6 @@ BUILDERS = {
     "robot": robot,
     "science": science
 }
-
-
 # --------------------------------------------------
 # BLENDER 5.3 ANIMATION COMPATIBILITY
 # --------------------------------------------------
@@ -1102,12 +1102,62 @@ def smooth_animation_curves():
         if not action:
             continue
 
-        # Blender versions differ in how Action curves are exposed.
-        # Skip this optional smoothing step if fcurves is unavailable.
         if hasattr(action, "fcurves"):
             for fc in action.fcurves:
                 for key in fc.keyframe_points:
                     key.interpolation = "BEZIER"
+
+
+# --------------------------------------------------
+# OPTIMIZED RENDER SETTINGS
+# --------------------------------------------------
+
+def configure_render(scene):
+
+    scene.render.engine = "BLENDER_EEVEE"
+
+    # Preserve vertical 9:16 output.
+    scene.render.resolution_x = W
+    scene.render.resolution_y = H
+    scene.render.resolution_percentage = 70
+
+    scene.render.fps = FPS
+    scene.frame_start = 1
+    scene.frame_end = END
+
+    # EEVEE performance settings.
+    if hasattr(scene, "eevee"):
+        eevee = scene.eevee
+
+        if hasattr(eevee, "taa_render_samples"):
+            eevee.taa_render_samples = 8
+
+        if hasattr(eevee, "taa_samples"):
+            eevee.taa_samples = 8
+
+        if hasattr(eevee, "use_gtao"):
+            eevee.use_gtao = False
+
+        if hasattr(eevee, "use_soft_shadows"):
+            eevee.use_soft_shadows = False
+
+    # Disable costly effects when available.
+    if hasattr(scene, "render") and hasattr(scene.render, "use_compositing"):
+        scene.render.use_compositing = False
+
+    scene.render.threads_mode = "FIXED"
+    scene.render.threads = 2
+
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGB"
+
+    scene.render.resolution_percentage = 70
+
+    # Keep color management consistent.
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "Medium High Contrast"
+    scene.view_settings.exposure = 0
+    scene.view_settings.gamma = 1
 
 
 # --------------------------------------------------
@@ -1134,18 +1184,7 @@ def render_one(i, scene_data, topic):
 
     scene = bpy.context.scene
 
-    scene.render.engine = "BLENDER_EEVEE"
-
-    scene.render.resolution_x = W
-    scene.render.resolution_y = H
-    scene.render.resolution_percentage = 70
-
-    scene.render.fps = FPS
-    scene.frame_start = 1
-    scene.frame_end = END
-
-    scene.render.image_settings.file_format = "PNG"
-    scene.render.image_settings.color_mode = "RGB"
+    configure_render(scene)
 
     prefix = os.path.join(
         OUT,
@@ -1154,10 +1193,9 @@ def render_one(i, scene_data, topic):
 
     scene.render.filepath = prefix
 
-    # Blender 5.3-compatible animation handling
     smooth_animation_curves()
 
-    # Remove old PNG frames for this scene
+    # Remove old frames before rendering.
     for old in glob.glob(prefix + "*.png"):
         os.remove(old)
 
@@ -1211,7 +1249,7 @@ def render_one(i, scene_data, topic):
             f"FFmpeg scene {i} failed: {r.stderr[-1500:]}"
         )
 
-    # Delete temporary PNG frames after MP4 creation
+    # Delete temporary PNG frames after MP4 creation.
     for f in frames:
         os.remove(f)
 
@@ -1242,7 +1280,9 @@ def main():
             f"Need five scenes; got {len(scenes)}"
         )
 
-    for i, s in enumerate(scenes[:5], 1):
+    scene_limit = int(os.getenv("SCENE_LIMIT", "5"))
+
+    for i, s in enumerate(scenes[:scene_limit], 1):
 
         print(
             f"\n=== RENDERING SCENE {i}/5 ===",

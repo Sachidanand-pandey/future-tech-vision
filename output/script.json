@@ -1,0 +1,42 @@
+{
+  "topic": {
+    "category": "Electric Vehicles",
+    "topic": "How solid-state batteries could change electric cars"
+  },
+  "title": "Solid‑State Batteries: The Future of EVs",
+  "description": "Discover how solid‑state batteries could revolutionize electric cars with higher energy density, faster charging, and safer design. A quick, visual dive into the tech that might drive tomorrow’s vehicles.",
+  "tags": [
+    "technology",
+    "future",
+    "gadgets"
+  ],
+  "narration_hi": "क्या आप जानते हैं कि सॉलिड‑स्टेट बैटरी से आपकी कार 1000 किलोमीटर तक चल सकती है? यह नई तकनीक ठोस इलेक्ट्रोलाइट का उपयोग करती है, जिससे गर्मी कम होती है और सुरक्षा बढ़ती है। परंपरागत लिथियम‑आयन बैटरियों की तुलना में, यह अधिक ऊर्जा घनत्व देती है, जिससे चार्जिंग समय आधा हो सकता है। सॉलिड‑स्टेट बैटरियाँ हल्की और टिकाऊ होती हैं, पर अभी भी लागत और उत्पादन पैमाने पर काम चल रहा है। क्या यह भविष्य की कारों का नया मानक बन सकता है?",
+  "fact_note": "Solid‑state batteries use solid electrolytes, reducing flammability. They promise higher energy density and faster charging, but commercial production is still limited and cost‑effective scaling is uncertain.",
+  "scenes": [
+    {
+      "visual_prompt": "Ultra‑realistic 3D close‑up of a sleek electric car interior, camera pans to a glowing battery module glowing with soft blue light, cinematic lighting, vertical 9:16",
+      "caption_en": "Imagine a battery that lights up your drive",
+      "narration_line_hi": "क्या आप जानते हैं कि सॉलिड‑स्टेट बैटरी से आपकी कार 1000 किलोमीटर तक चल सकती है?"
+    },
+    {
+      "visual_prompt": "Cinematic 3D animation of a solid electrolyte layer, electrons flowing smoothly, realistic material textures, vertical 9:16",
+      "caption_en": "Solid electrolyte = safer, cooler",
+      "narration_line_hi": "यह नई तकनीक ठोस इलेक्ट्रोलाइट का उपयोग करती है, जिससे गर्मी कम होती है और सुरक्षा बढ़ती है।"
+    },
+    {
+      "visual_prompt": "3D comparison graphic: traditional lithium‑ion vs solid‑state battery, energy density bars, cinematic lighting, vertical 9:16",
+      "caption_en": "Higher energy density, faster charge",
+      "narration_line_hi": "परंपरागत लिथियम‑आयन बैटरियों की तुलना में, यह अधिक ऊर्जा घनत्व देती है, जिससे चार्जिंग समय आधा हो सकता है।"
+    },
+    {
+      "visual_prompt": "3D rendering of a lightweight car chassis with integrated solid‑state battery, realistic textures, vertical 9:16",
+      "caption_en": "Lightweight, durable design",
+      "narration_line_hi": "सॉलिड‑स्टेट बैटरियाँ हल्की और टिकाऊ होती हैं, पर अभी भी लागत और उत्पादन पैमाने पर काम चल रहा है।"
+    },
+    {
+      "visual_prompt": "Future‑city skyline with electric cars gliding, cinematic 3D, vertical 9:16",
+      "caption_en": "Could this be the new standard?",
+      "narration_line_hi": "क्या यह भविष्य की कारों का नया मानक बन सकता है?"
+    }
+  ]
+}
