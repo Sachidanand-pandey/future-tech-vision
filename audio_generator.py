@@ -1,27 +1,27 @@
 
 import asyncio
 import os
-
+import time
 import edge_tts
+
 from dotenv import load_dotenv
-
 from config import OUT
-
 
 load_dotenv()
 
-# Natural Hindi male voice
-VOICE = os.getenv(
+PRIMARY_VOICE = os.getenv(
     "EDGE_TTS_VOICE",
     "hi-IN-MadhurNeural"
 )
 
+BACKUP_VOICE = "hi-IN-SwaraNeural"
 
-async def create_audio(text, path):
+
+async def create_audio(text, path, voice):
 
     communicate = edge_tts.Communicate(
         text,
-        VOICE,
+        voice,
         rate="+0%"
     )
 
@@ -30,25 +30,56 @@ async def create_audio(text, path):
 
 def make_voice(text):
 
-    path = OUT / "narration_hi.mp3"
-
     OUT.mkdir(parents=True, exist_ok=True)
 
-    print("Hindi voice:", VOICE)
+    path = OUT / "narration_hi.mp3"
 
-    try:
-        asyncio.run(create_audio(text, path))
+    voices = [PRIMARY_VOICE, BACKUP_VOICE]
 
-    except Exception as error:
-        raise RuntimeError(
-            f"Hindi voice generation failed: {error}"
-        )
+    for voice in voices:
 
-    if not path.exists() or path.stat().st_size < 1000:
-        raise RuntimeError(
-            "Hindi voice generation failed or audio is empty."
-        )
+        for attempt in range(1, 4):
 
-    print("Hindi narration generated successfully!")
+            print(
+                f"Generating Hindi voice: {voice} "
+                f"(Attempt {attempt}/3)",
+                flush=True
+            )
 
-    return path
+            try:
+
+                if path.exists():
+                    path.unlink()
+
+                asyncio.run(
+                    create_audio(text, path, voice)
+                )
+
+                if path.exists() and path.stat().st_size > 1000:
+
+                    print(
+                        "Hindi narration generated successfully!",
+                        flush=True
+                    )
+
+                    print("Voice used:", voice)
+
+                    return path
+
+                raise RuntimeError(
+                    "Audio file missing or too small."
+                )
+
+            except Exception as error:
+
+                print(
+                    f"Voice generation failed: {error}",
+                    flush=True
+                )
+
+                if attempt < 3:
+                    time.sleep(5 * attempt)
+
+    raise RuntimeError(
+        "Hindi narration failed with both voices after retries."
+    )
