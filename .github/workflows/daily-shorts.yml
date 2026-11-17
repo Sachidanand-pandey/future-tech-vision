@@ -1,0 +1,89 @@
+
+name: Future Tech Vision - Daily Shorts
+
+on:
+  workflow_dispatch:
+
+  schedule:
+    # 6:00 AM IST = 12:30 AM UTC
+    - cron: "30 0 * * *"
+
+    # 6:00 PM IST = 12:30 PM UTC
+    - cron: "30 12 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: future-tech-video
+  cancel-in-progress: false
+
+jobs:
+  create-and-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            ffmpeg \
+            fonts-liberation \
+            fonts-noto-core \
+            xz-utils
+
+      - name: Install Blender 5.3
+        run: |
+          cd "$RUNNER_TEMP"
+          wget -q https://download.blender.org/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz
+          tar -xf blender-5.3.0-linux-x64.tar.xz
+          BLENDER_DIR="$RUNNER_TEMP/blender-5.3.0-linux-x64"
+          echo "BLENDER_EXE=$BLENDER_DIR/blender" >> "$GITHUB_ENV"
+          echo "$BLENDER_DIR" >> "$GITHUB_PATH"
+          "$BLENDER_DIR/blender" --version
+
+      - name: Install Python packages
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Check required files
+        run: |
+          test -f main_blender.py
+          test -f blender_render_scenes.py
+          test -f upload_video.py
+          test -f requirements.txt
+          echo "Project files verified."
+
+      - name: Generate 3D Short
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_MODEL: ${{ vars.GROQ_MODEL }}
+          BLENDER_EXE: ${{ runner.temp }}/blender-5.3.0-linux-x64/blender
+        run: |
+          python main_blender.py
+
+      - name: Verify generated video
+        run: |
+          test -f output/short.mp4
+          test -f output/metadata.json
+          test -f output/thumbnail.jpg
+          ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 output/short.mp4
+
+      - name: Upload to Future Tech Vision
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+          YOUTUBE_PRIVACY: private
+        run: |
+          python upload_video.py
