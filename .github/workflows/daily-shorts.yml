@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
 
   schedule:
-    # 6:00 AM IST = 00:30 UTC
+    # 6:00 AM IST
     - cron: "30 0 * * *"
 
-    # 6:00 PM IST = 12:30 UTC
+    # 6:00 PM IST
     - cron: "30 12 * * *"
 
 permissions:
@@ -23,7 +23,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
 
+    env:
+      PYTHONUNBUFFERED: "1"
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      EGL_PLATFORM: "surfaceless"
+
     steps:
+
       # 1. Download project
       - name: Checkout project
         uses: actions/checkout@v4
@@ -43,10 +49,11 @@ jobs:
         with:
           python-version: "3.13"
 
-      # 4. Install FFmpeg and Linux libraries
-      - name: Install system dependencies
+      # 4. Install system dependencies
+      - name: Install FFmpeg and Blender dependencies
         run: |
           sudo apt-get update
+
           sudo apt-get install -y \
             ffmpeg \
             fonts-liberation \
@@ -56,14 +63,19 @@ jobs:
             libxrender1 \
             libxi6 \
             libxkbcommon0 \
+            libsm6 \
+            libxfixes3 \
             xz-utils \
             wget
 
       # 5. Install Blender 5.3
-      - name: Install Blender
+      - name: Install Blender 5.3
         run: |
           cd "$RUNNER_TEMP"
-          wget -q https://download.blender.org/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz
+
+          wget -q \
+            https://download.blender.org/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz
+
           tar -xf blender-5.3.0-linux-x64.tar.xz
 
           BLENDER_DIR="$RUNNER_TEMP/blender-5.3.0-linux-x64"
@@ -79,37 +91,53 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
-      # 7. Check project files
+      # 7. Verify required files
       - name: Check required files
         run: |
           test -f main_blender.py
           test -f blender_render_scenes.py
+          test -f audio_generator.py
+          test -f script_generator.py
+          test -f subtitle_generator.py
+          test -f video_editor.py
           test -f upload_video.py
           test -f requirements.txt
-          echo "Project files verified."
 
-      # 8. Generate 3D Short
+          echo "All project files verified."
+
+      # 8. Check Blender and FFmpeg
+      - name: Verify rendering tools
+        run: |
+          blender --version
+          ffmpeg -version
+          python --version
+
+      # 9. Generate Hindi script and 3D video
       - name: Generate 3D Short
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GROQ_MODEL: ${{ vars.GROQ_MODEL }}
+          GROQ_MODEL: openai/gpt-oss-120b
+          EDGE_TTS_VOICE: hi-IN-MadhurNeural
           BLENDER_EXE: ${{ runner.temp }}/blender-5.3.0-linux-x64/blender
         run: |
           python main_blender.py
 
-      # 9. Verify generated video
+      # 10. Verify generated video
       - name: Verify generated video
         run: |
           test -s output/short.mp4
           test -s output/metadata.json
           test -s output/thumbnail.jpg
+          test -s output/narration_hi.mp3
+          test -s output/subtitles_en.srt
 
+          echo "Generated video details:"
           ffprobe -v error \
             -show_entries format=duration \
             -of default=noprint_wrappers=1:nokey=1 \
             output/short.mp4
 
-      # 10. Upload publicly to YouTube
+      # 11. Upload public video to YouTube
       - name: Upload Public Short to Future Tech Vision
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -118,3 +146,16 @@ jobs:
           YOUTUBE_PRIVACY: public
         run: |
           python upload_video.py
+
+      # 12. Save generated files if a run fails
+      - name: Upload error logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: future-tech-debug-${{ github.run_id }}
+          path: |
+            output/script.json
+            output/metadata.json
+            output/subtitles_en.srt
+          if-no-files-found: ignore
+          retention-days: 3
