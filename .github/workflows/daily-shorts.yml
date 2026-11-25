@@ -29,12 +29,9 @@ jobs:
       EGL_PLATFORM: "surfaceless"
 
     steps:
-
-      # 1. Download project
       - name: Checkout project
         uses: actions/checkout@v4
 
-      # 2. Restore topic history
       - name: Restore topic history
         uses: actions/cache@v4
         with:
@@ -43,17 +40,14 @@ jobs:
           restore-keys: |
             future-tech-topics-
 
-      # 3. Install Python
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
 
-      # 4. Install system dependencies
       - name: Install FFmpeg and Blender dependencies
         run: |
           sudo apt-get update
-
           sudo apt-get install -y \
             ffmpeg \
             fonts-liberation \
@@ -68,7 +62,6 @@ jobs:
             xz-utils \
             wget
 
-      # 5. Install Blender 5.3
       - name: Install Blender 5.3
         run: |
           cd "$RUNNER_TEMP"
@@ -85,13 +78,11 @@ jobs:
 
           "$BLENDER_DIR/blender" --version
 
-      # 6. Install Python packages
       - name: Install Python packages
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
-      # 7. Verify required files
       - name: Check required files
         run: |
           test -f main_blender.py
@@ -105,31 +96,30 @@ jobs:
 
           echo "All project files verified."
 
-      # 8. Check Blender and FFmpeg
       - name: Verify rendering tools
         run: |
           blender --version
           ffmpeg -version
           python --version
 
-      # 9. Generate Hindi script and 3D video
-      - name: Generate 3D Short
+      - name: Generate English narration and Hindi subtitles
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           GROQ_MODEL: openai/gpt-oss-120b
-          EDGE_TTS_VOICE: hi-IN-MadhurNeural
+          EDGE_TTS_VOICE: en-US-GuyNeural
           BLENDER_EXE: ${{ runner.temp }}/blender-5.3.0-linux-x64/blender
         run: |
           python main_blender.py
 
-      # 10. Verify generated video
-      - name: Verify generated video
+      - name: Verify generated video and language files
         run: |
           test -s output/short.mp4
           test -s output/metadata.json
           test -s output/thumbnail.jpg
-          test -s output/narration_hi.mp3
-          test -s output/subtitles_en.srt
+          test -s output/narration_en.mp3
+          test -s output/subtitles_hi.srt
+
+          echo "English narration and Hindi subtitles verified."
 
           echo "Generated video details:"
           ffprobe -v error \
@@ -137,7 +127,6 @@ jobs:
             -of default=noprint_wrappers=1:nokey=1 \
             output/short.mp4
 
-      # 11. Upload public video to YouTube
       - name: Upload Public Short to Future Tech Vision
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -147,7 +136,6 @@ jobs:
         run: |
           python upload_video.py
 
-      # 12. Save generated files if a run fails
       - name: Upload error logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -156,6 +144,7 @@ jobs:
           path: |
             output/script.json
             output/metadata.json
-            output/subtitles_en.srt
+            output/narration_en.mp3
+            output/subtitles_hi.srt
           if-no-files-found: ignore
           retention-days: 3
