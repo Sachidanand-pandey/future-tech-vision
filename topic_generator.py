@@ -291,7 +291,7 @@ def next_topic():
                 flush=True
             )
 
-            return result
+            return topic
 
         except Exception as error:
 
