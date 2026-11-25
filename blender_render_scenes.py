@@ -1,15 +1,24 @@
+
 import bpy
 import sys
-import json
 import os
+import json
 import math
 import glob
+import random
+import hashlib
 import subprocess
+
 from mathutils import Vector
 
-# --------------------------------------------------
-# INPUT FILES
-# --------------------------------------------------
+# ============================================================
+# FUTURE TECH VISION - CINEMATIC 3D SCENE GENERATOR
+# Blender 5.3+
+# Input: script.json
+# Output: scene_01.mp4 ... scene_05.mp4
+# ============================================================
+
+# -------------------- INPUT --------------------
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 
@@ -19,67 +28,108 @@ if len(args) != 2:
     )
 
 script_path, OUT = args
+
+# Convert both paths to absolute paths.
+script_path = os.path.abspath(script_path)
+OUT = os.path.abspath(OUT)
+
 os.makedirs(OUT, exist_ok=True)
 
-with open(script_path, encoding="utf-8") as f:
-    DATA = json.load(f)
+with open(script_path, "r", encoding="utf-8") as file:
+    DATA = json.load(file)
 
 FPS = 24
-END = 96
-W = 540
-H = 960
+WIDTH = 540
+HEIGHT = 960
+SCENE_COUNT = 5
 
-# --------------------------------------------------
-# MATERIALS
-# --------------------------------------------------
+TARGET_DURATION = float(DATA.get("target_duration_seconds", 40))
 
-def mat(name, color, metallic=0, emission=0):
-    m = bpy.data.materials.new(name)
-    m.diffuse_color = (*color, 1)
-    m.use_nodes = True
+if TARGET_DURATION <= 0:
+    raise RuntimeError("target_duration_seconds must be greater than zero.")
 
-    p = m.node_tree.nodes.get("Principled BSDF")
-    p.inputs["Base Color"].default_value = (*color, 1)
-    p.inputs["Metallic"].default_value = metallic
-    p.inputs["Roughness"].default_value = 0.28
+SCENE_DURATION = TARGET_DURATION / SCENE_COUNT
+END = max(96, int(math.ceil(SCENE_DURATION * FPS)))
 
-    if emission:
-        p.inputs["Emission Color"].default_value = (*color, 1)
-        p.inputs["Emission Strength"].default_value = emission
+# Keep all five clips the same length.
+END = int(math.ceil(END / 2) * 2)
 
-    return m
+# -------------------- RANDOMNESS --------------------
 
-
-BLUE = mat("Electric blue", (.015, .16, .65), .55, .2)
-CYAN = mat("Cyan glow", (.015, .65, .9), .25, 1.1)
-DARK = mat("Midnight graphite", (.012, .018, .035), .65)
-SILVER = mat("Brushed titanium", (.42, .5, .62), .8)
-GREEN = mat("Energy green", (.02, .75, .28), .25, .8)
-GOLD = mat("Warm amber", (.95, .36, .035), .45, .2)
-WHITE = mat("Soft white", (.8, .88, 1), .1)
-PURPLE = mat("Violet", (.28, .08, .7), .4, .35)
-
-# --------------------------------------------------
-# OBJECT HELPERS
-# --------------------------------------------------
-
-def assign(o, m):
-    o.data.materials.append(m)
-    return o
+def make_rng(topic, prompt, index):
+    value = f"{topic}|{prompt}|{index}"
+    digest = hashlib.sha256(value.encode("utf-8")).hexdigest()
+    seed = int(digest[:8], 16)
+    return random.Random(seed)
 
 
-def bevel(o, w=.05):
-    mod = o.modifiers.new("Soft machined edges", "BEVEL")
-    mod.width = w
-    mod.segments = 3
+# -------------------- MATERIALS --------------------
+
+def make_material(name, color, metallic=0.0, roughness=0.3,
+                  emission=0.0):
+    material = bpy.data.materials.new(name)
+    material.diffuse_color = (*color, 1)
+    material.use_nodes = True
+
+    shader = material.node_tree.nodes.get("Principled BSDF")
+
+    if shader:
+        shader.inputs["Base Color"].default_value = (*color, 1)
+        shader.inputs["Metallic"].default_value = metallic
+        shader.inputs["Roughness"].default_value = roughness
+
+        if emission > 0:
+            if "Emission Color" in shader.inputs:
+                shader.inputs["Emission Color"].default_value = (*color, 1)
+            elif "Emission" in shader.inputs:
+                shader.inputs["Emission"].default_value = (*color, 1)
+
+            if "Emission Strength" in shader.inputs:
+                shader.inputs["Emission Strength"].default_value = emission
+
+    return material
 
 
-def cube(n, loc, scale, m, edge=.05):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+BLUE = make_material("Electric blue", (0.015, 0.12, 0.55), 0.55, 0.24, 0.2)
+CYAN = make_material("Neon cyan", (0.015, 0.65, 0.9), 0.25, 0.2, 2.0)
+DARK = make_material("Dark graphite", (0.012, 0.018, 0.035), 0.7, 0.28)
+SILVER = make_material("Titanium silver", (0.48, 0.55, 0.65), 0.8, 0.22)
+GREEN = make_material("Energy green", (0.025, 0.65, 0.22), 0.25, 0.25, 1.2)
+GOLD = make_material("Warm gold", (0.95, 0.42, 0.045), 0.55, 0.24, 0.2)
+WHITE = make_material("Soft white", (0.8, 0.88, 1.0), 0.15, 0.25)
+PURPLE = make_material("Violet", (0.25, 0.045, 0.7), 0.45, 0.25, 0.8)
+RED = make_material("Signal red", (0.8, 0.025, 0.035), 0.3, 0.25, 0.4)
+EARTH = make_material("Planet blue", (0.015, 0.12, 0.48), 0.15, 0.55)
+ORANGE = make_material("Orange", (1.0, 0.19, 0.015), 0.25, 0.25, 0.5)
 
-    o = bpy.context.object
-    o.name = n
-    o.dimensions = scale
+
+# -------------------- BASIC OBJECT HELPERS --------------------
+
+def assign(obj, material):
+    obj.data.materials.append(material)
+    return obj
+
+
+def smooth(obj):
+    if obj.type == "MESH":
+        for polygon in obj.data.polygons:
+            polygon.use_smooth = True
+    return obj
+
+
+def add_bevel(obj, amount=0.05):
+    if amount > 0:
+        modifier = obj.modifiers.new("Rounded edges", "BEVEL")
+        modifier.width = amount
+        modifier.segments = 3
+    return obj
+
+
+def cube(name, location, scale, material, bevel=0.04):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=location)
+    obj = bpy.context.object
+    obj.name = name
+    obj.dimensions = scale
 
     bpy.ops.object.transform_apply(
         location=False,
@@ -87,24 +137,20 @@ def cube(n, loc, scale, m, edge=.05):
         scale=True
     )
 
-    assign(o, m)
-
-    if edge:
-        bevel(o, edge)
-
-    return o
+    assign(obj, material)
+    add_bevel(obj, bevel)
+    return obj
 
 
-def sphere(n, loc, scale, m):
+def sphere(name, location, scale, material):
     bpy.ops.mesh.primitive_uv_sphere_add(
         segments=32,
         ring_count=20,
-        location=loc
+        location=location
     )
-
-    o = bpy.context.object
-    o.name = n
-    o.scale = scale
+    obj = bpy.context.object
+    obj.name = name
+    obj.scale = scale
 
     bpy.ops.object.transform_apply(
         location=False,
@@ -112,1020 +158,989 @@ def sphere(n, loc, scale, m):
         scale=True
     )
 
-    for p in o.data.polygons:
-        p.use_smooth = True
+    assign(obj, material)
+    smooth(obj)
+    return obj
 
-    return assign(o, m)
 
-
-def cyl(n, loc, r, d, m, rot=(0, 0, 0)):
+def cylinder(name, location, radius, depth, material,
+             rotation=(0, 0, 0)):
     bpy.ops.mesh.primitive_cylinder_add(
-        vertices=40,
-        radius=r,
-        depth=d,
-        location=loc,
-        rotation=rot
+        vertices=48,
+        radius=radius,
+        depth=depth,
+        location=location,
+        rotation=rotation
     )
+    obj = bpy.context.object
+    obj.name = name
+    assign(obj, material)
+    add_bevel(obj, 0.025)
+    smooth(obj)
+    return obj
 
-    o = bpy.context.object
-    o.name = n
-    assign(o, m)
-    bevel(o, .02)
 
-    return o
-
-
-def torus(n, loc, r, minor, m, rot=(0, 0, 0)):
+def torus(name, location, radius, thickness, material,
+          rotation=(0, 0, 0)):
     bpy.ops.mesh.primitive_torus_add(
-        major_radius=r,
-        minor_radius=minor,
         major_segments=48,
-        minor_segments=10,
-        location=loc,
-        rotation=rot
+        minor_segments=12,
+        major_radius=radius,
+        minor_radius=thickness,
+        location=location,
+        rotation=rotation
     )
-
-    return assign(bpy.context.object, m)
-
-
-# --------------------------------------------------
-# ANIMATION HELPERS
-# --------------------------------------------------
-
-def animate_loc(o, end):
-    start = o.location.copy()
-
-    o.location = start
-    o.keyframe_insert(data_path="location", frame=1)
-
-    o.location = end
-    o.keyframe_insert(data_path="location", frame=END)
+    obj = bpy.context.object
+    obj.name = name
+    assign(obj, material)
+    smooth(obj)
+    return obj
 
 
-def animate_rot(o, axis="z", amount=math.tau):
-    k = {"x": 0, "y": 1, "z": 2}[axis]
+def cone(name, location, radius, depth, material):
+    bpy.ops.mesh.primitive_cone_add(
+        vertices=48,
+        radius1=radius,
+        radius2=0,
+        depth=depth,
+        location=location
+    )
+    obj = bpy.context.object
+    obj.name = name
+    assign(obj, material)
+    add_bevel(obj, 0.02)
+    smooth(obj)
+    return obj
 
-    o.rotation_euler[k] = 0
-    o.keyframe_insert(data_path="rotation_euler", frame=1)
 
-    o.rotation_euler[k] = amount
-    o.keyframe_insert(data_path="rotation_euler", frame=END)
+def animate_location(obj, start, finish, first=1, last=None):
+    if last is None:
+        last = END
+
+    obj.location = start
+    obj.keyframe_insert(data_path="location", frame=first)
+
+    obj.location = finish
+    obj.keyframe_insert(data_path="location", frame=last)
 
 
-# --------------------------------------------------
-# SCENE CLEANUP
-# --------------------------------------------------
+def animate_rotation(obj, axis="z", amount=math.tau):
+    axis_index = {"x": 0, "y": 1, "z": 2}[axis]
 
-def clear():
+    obj.rotation_euler[axis_index] = 0
+    obj.keyframe_insert(data_path="rotation_euler", frame=1)
+
+    obj.rotation_euler[axis_index] = amount
+    obj.keyframe_insert(data_path="rotation_euler", frame=END)
+
+
+def animate_scale(obj, start_scale, end_scale):
+    obj.scale = start_scale
+    obj.keyframe_insert(data_path="scale", frame=1)
+
+    obj.scale = end_scale
+    obj.keyframe_insert(data_path="scale", frame=END)
+
+
+# -------------------- SCENE CLEANUP --------------------
+
+def clear_scene():
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
 
-
-# --------------------------------------------------
-# TOPIC CATEGORY DETECTION
-# --------------------------------------------------
-
-def category(topic, prompt):
-    t = (topic + " " + prompt).lower()
-
-    if any(x in t for x in [
-        "robot",
-        "artificial intelligence",
-        "machine learning",
-        "humanoid"
-    ]):
-        return "robot"
-
-    if any(x in t for x in [
-        "moon",
-        "mars",
-        "space",
-        "satellite",
-        "rocket",
-        "planet",
-        "weather"
-    ]):
-        return "space"
-
-    if any(x in t for x in [
-        "phone",
-        "smartphone",
-        "chip",
-        "processor",
-        "computer",
-        "augmented reality",
-        "smart glasses",
-        "display"
-    ]):
-        return "gadget"
-
-    if any(x in t for x in [
-        "electric",
-        "vehicle",
-        "battery",
-        "braking",
-        "car",
-        "solid-state"
-    ]):
-        return "ev"
-
-    return "science"
+    # Remove unused meshes and materials between scenes.
+    for datablocks in (
+        bpy.data.meshes,
+        bpy.data.curves,
+        bpy.data.cameras,
+        bpy.data.lights
+    ):
+        for block in list(datablocks):
+            if block.users == 0:
+                datablocks.remove(block)
 
 
-# --------------------------------------------------
-# CAMERA AND LIGHTING
-# --------------------------------------------------
+# -------------------- PROMPT UNDERSTANDING --------------------
 
-def setup(index):
+KEYWORDS = {
+    "robot": [
+        "robot", "humanoid", "android", "robotic", "mechanical arm",
+        "automation", "machine learning", "artificial intelligence",
+        "artificial neural", "ai assistant"
+    ],
+    "space": [
+        "space", "planet", "mars", "moon", "satellite", "rocket",
+        "orbit", "astronaut", "galaxy", "universe", "telescope",
+        "spacecraft", "space station"
+    ],
+    "battery": [
+        "battery", "solid-state", "solid state", "energy storage",
+        "lithium", "charging", "power cell", "electric vehicle",
+        "electric car", "ev", "electric motor"
+    ],
+    "chip": [
+        "chip", "processor", "semiconductor", "microchip",
+        "quantum computer", "quantum computing", "data center",
+        "computer", "gpu", "cpu", "neural processor"
+    ],
+    "phone": [
+        "phone", "smartphone", "smart glasses", "wearable",
+        "augmented reality", "virtual reality", "display",
+        "foldable", "headset", "tablet"
+    ],
+    "drone": [
+        "drone", "flying car", "air taxi", "autonomous aircraft",
+        "electric aircraft", "uav", "robotic aircraft"
+    ],
+    "medical": [
+        "medical", "health", "biotech", "biotechnology", "gene",
+        "dna", "surgery", "medicine", "hospital", "prosthetic",
+        "nanotechnology", "nanobot"
+    ],
+    "solar": [
+        "solar", "wind turbine", "renewable", "clean energy",
+        "hydrogen", "fusion energy", "power grid", "climate",
+        "carbon capture"
+    ],
+    "network": [
+        "internet", "5g", "6g", "network", "communication",
+        "fiber optic", "wireless", "cloud computing", "cybersecurity",
+        "data transmission"
+    ],
+    "science": [
+        "molecule", "atom", "chemical", "material", "physics",
+        "scientific", "experiment", "laboratory", "crystal",
+        "magnetic", "superconductor"
+    ]
+}
+
+
+def detect_kind(text):
+    text = text.lower()
+
+    scores = {}
+
+    for kind, words in KEYWORDS.items():
+        score = 0
+
+        for word in words:
+            if word in text:
+                score += 1
+
+        scores[kind] = score
+
+    best = max(scores, key=scores.get)
+
+    if scores[best] == 0:
+        return "science"
+
+    return best
+
+
+# -------------------- CAMERA AND ENVIRONMENT --------------------
+
+def add_area_light(name, location, energy, color, size):
+    bpy.ops.object.light_add(type="AREA", location=location)
+    light = bpy.context.object
+    light.name = name
+    light.data.energy = energy
+    light.data.color = color
+    light.data.shape = "DISK"
+    light.data.size = size
+
+    direction = Vector((0, 0, 1.5)) - light.location
+    light.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+    return light
+
+
+def setup_environment(index, rng, kind):
     scene = bpy.context.scene
 
-    world = (
-        bpy.data.worlds.new("Deep cinematic world")
-        if not scene.world
-        else scene.world
-    )
-
+    world = bpy.data.worlds.new(f"World_{index}") if not scene.world else scene.world
     scene.world = world
     world.use_nodes = True
 
-    bg = world.node_tree.nodes.get("Background")
-    bg.inputs["Color"].default_value = (.006, .012, .035, 1)
-    bg.inputs["Strength"].default_value = .25
+    background = world.node_tree.nodes.get("Background")
+
+    if kind in ("space", "drone"):
+        background.inputs["Color"].default_value = (0.002, 0.004, 0.025, 1)
+        background.inputs["Strength"].default_value = 0.12
+    elif kind in ("medical", "science"):
+        background.inputs["Color"].default_value = (0.012, 0.025, 0.05, 1)
+        background.inputs["Strength"].default_value = 0.3
+    else:
+        background.inputs["Color"].default_value = (0.004, 0.009, 0.025, 1)
+        background.inputs["Strength"].default_value = 0.22
+
+    # Different environment floor colors.
+    floor_material = DARK if index % 2 else BLUE
 
     cube(
-        "Studio floor",
-        (0, 0, -.35),
-        (200, 200, .35),
-        DARK,
-        .01
+        "Environment floor",
+        (0, 0, -0.45),
+        (200, 200, 0.4),
+        floor_material,
+        0.01
     )
 
-    cyl(
-        "Display plinth",
-        (0, 0, -.12),
-        2.7,
-        .18,
-        BLUE
-    )
-
-    torus(
-        "Plinth light ring",
-        (0, 0, -.015),
-        2.45,
-        .025,
-        CYAN
-    )
-
-    lights = [
-        ((3, -5, 7), 1100, 5, (1, 1, 1)),
-        ((-4, 1, 4), 750, 4, (.3, .55, 1)),
-        ((1, 4, 5), 1200, 3, (.12, .38, 1))
-    ]
-
-    for light_index, (loc, energy, size, color) in enumerate(lights):
-        bpy.ops.object.light_add(type="AREA", location=loc)
-
-        l = bpy.context.object
-        l.data.energy = energy
-        l.data.shape = "DISK"
-        l.data.size = size
-        l.data.color = color
-
-        if hasattr(l.data, "use_shadow"):
-            l.data.use_shadow = (light_index == 0)
-
-    starts = [
-        (7, -11, 5.5),
-        (4.5, -8, 3.5),
-        (2.8, -6.5, 2.7),
-        (8, -8, 4.2),
-        (5.5, -10, 6.5)
-    ]
-
-    ends = [
-        (5.7, -9.5, 4.8),
-        (3.2, -7, 3),
-        (2.4, -5.5, 2.2),
-        (6, -10, 5),
-        (7, -8.5, 5)
-    ]
-
-    targets = [
-        (0, 0, 1.2),
-        (0, 0, 1.4),
-        (0, 0, 1.2),
-        (0, 0, 1),
-        (0, 0, 1.35)
-    ]
-
-    bpy.ops.object.camera_add(location=starts[index - 1])
-
-    cam = bpy.context.object
-    cam.data.lens = 48
-    scene.camera = cam
-
-    for frame, loc in [
-        (1, starts[index - 1]),
-        (END, ends[index - 1])
-    ]:
-        cam.location = loc
-
-        cam.rotation_euler = (
-            Vector(targets[index - 1]) - cam.location
-        ).to_track_quat("-Z", "Y").to_euler()
-
-        cam.keyframe_insert(
-            data_path="location",
-            frame=frame
+    # A subtle circular platform, not used for every scene.
+    if index in (1, 3, 5):
+        cylinder(
+            "Cinematic platform",
+            (0, 0, -0.15),
+            2.8,
+            0.18,
+            BLUE
         )
-
-        cam.keyframe_insert(
-            data_path="rotation_euler",
-            frame=frame
-        )
-
-    return cam
-
-
-# --------------------------------------------------
-# ELECTRIC VEHICLE SCENES
-# --------------------------------------------------
-
-def ev(i):
-
-    if i == 1:
-        body = cube(
-            "Sculpted electric car",
-            (0, 0, 1),
-            (3.5, 1.5, .6),
-            BLUE,
-            .22
-        )
-
-        cube(
-            "Glass cabin",
-            (-.2, 0, 1.55),
-            (1.7, 1.2, .65),
-            SILVER,
-            .16
-        )
-
-        for x in [-1.15, 1.15]:
-            for y in [-.82, .82]:
-                cyl(
-                    "Wheel",
-                    (x, y, .65),
-                    .4,
-                    .2,
-                    DARK,
-                    (math.pi / 2, 0, 0)
-                )
-
-                cyl(
-                    "Alloy",
-                    (x, y * 1.01, .65),
-                    .2,
-                    .21,
-                    CYAN,
-                    (math.pi / 2, 0, 0)
-                )
-
-        animate_rot(body, amount=.06)
-
-    elif i == 2:
-        cube(
-            "Battery tray",
-            (0, 0, .45),
-            (2.8, 1.25, .18),
-            DARK
-        )
-
-        for n in range(7):
-            o = cube(
-                "Exploded battery module",
-                (-1.15 + n * .38, 0, 1),
-                (.29, .8, .48),
-                GREEN,
-                .05
-            )
-
-            animate_loc(
-                o,
-                (o.location.x, 0, 1.38)
-            )
-
-    elif i == 3:
-        cyl(
-            "Battery cell",
-            (0, 0, 1.25),
-            .8,
-            2,
-            GOLD
-        )
-
-        cyl(
-            "Cell cap",
-            (0, 0, 2.3),
-            .72,
-            .16,
-            SILVER
-        )
-
-        for n in range(5):
-            animate_rot(
-                torus(
-                    "Charge ring",
-                    (0, 0, .45 + n * .36),
-                    .86 + n * .04,
-                    .02,
-                    CYAN
-                ),
-                amount=math.tau
-            )
-
-        for n in range(9):
-            o = sphere(
-                "Energy particle",
-                (
-                    math.cos(n) * 1.2,
-                    math.sin(n) * 1.2,
-                    .6 + n % 3 * .3
-                ),
-                (.07, .07, .07),
-                GREEN
-            )
-
-            animate_loc(
-                o,
-                (
-                    o.location.x * .45,
-                    o.location.y * .45,
-                    o.location.z + .3
-                )
-            )
-
-    elif i == 4:
-        cube(
-            "Charging pillar",
-            (0, 0, 1.25),
-            (.85, .55, 2.5),
-            DARK,
-            .12
-        )
-
-        cube(
-            "Display",
-            (0, -.29, 1.65),
-            (.58, .035, .65),
+        torus(
+            "Platform light strip",
+            (0, 0, -0.045),
+            2.55,
+            0.025,
             CYAN
         )
 
-        torus(
-            "Charging cable",
-            (.8, 0, .8),
-            .62,
-            .055,
-            SILVER,
-            (math.pi / 2, 0, 0)
-        )
+    add_area_light(
+        "Main cinematic light",
+        (4, -5, 7),
+        1250,
+        (0.72, 0.84, 1.0),
+        5
+    )
 
-        cube(
-            "Car platform",
-            (0, 1.5, .6),
-            (2.3, 1, .38),
-            BLUE,
-            .15
-        )
+    add_area_light(
+        "Blue rim light",
+        (-4, 1, 5),
+        1050,
+        (0.12, 0.35, 1.0),
+        4
+    )
+
+    add_area_light(
+        "Warm fill light",
+        (2, 4, 4),
+        850,
+        (1.0, 0.42, 0.16),
+        3
+    )
+
+    # Camera movement differs for every scene.
+    camera_positions = [
+        (6.5, -11, 5.0),
+        (-6.0, -10, 4.0),
+        (3.5, -10, 6.0),
+        (7.5, -8.5, 3.7),
+        (-4.5, -11, 5.5)
+    ]
+
+    camera_ends = [
+        (5.0, -9.5, 4.5),
+        (-4.0, -8.5, 4.8),
+        (2.2, -8.0, 4.0),
+        (5.5, -9.5, 5.2),
+        (-2.5, -9.0, 4.2)
+    ]
+
+    bpy.ops.object.camera_add(location=camera_positions[index - 1])
+    camera = bpy.context.object
+    camera.name = "Cinematic moving camera"
+    camera.data.lens = 48
+    camera.data.sensor_fit = "VERTICAL"
+    scene.camera = camera
+
+    target = Vector((0, 0, 1.5))
+
+    for frame, position in (
+        (1, camera_positions[index - 1]),
+        (END, camera_ends[index - 1])
+    ):
+        camera.location = position
+        camera.rotation_euler = (
+            target - camera.location
+        ).to_track_quat("-Z", "Y").to_euler()
+
+        camera.keyframe_insert(data_path="location", frame=frame)
+        camera.keyframe_insert(data_path="rotation_euler", frame=frame)
+
+    return camera
+
+
+# -------------------- VISUAL BUILDERS --------------------
+
+def build_robot(index, rng):
+    if index % 3 == 1:
+        # Humanoid robot.
+        body = cube("Robot torso", (0, 0, 1.55), (1.05, 0.65, 1.2), SILVER, 0.16)
+        head = sphere("Robot head", (0, 0, 2.55), (0.58, 0.5, 0.58), DARK)
+        cube("Robot glowing visor", (0, -0.47, 2.58), (0.72, 0.045, 0.16), CYAN)
+
+        for x in (-0.78, 0.78):
+            arm = cube("Robot arm", (x, 0, 1.55), (0.25, 0.3, 0.9), SILVER)
+            animate_rotation(arm, "y", 0.22 if x > 0 else -0.22)
+
+            sphere("Robot shoulder", (x, 0, 1.95), (0.22, 0.22, 0.22), BLUE)
+
+        for x in (-0.3, 0.3):
+            leg = cube("Robot leg", (x, 0, 0.55), (0.28, 0.38, 0.85), DARK)
+            animate_location(
+                leg,
+                (x, 0, 0.55),
+                (x + (0.08 if x > 0 else -0.08), 0, 0.55)
+            )
+
+        animate_rotation(head, "z", 0.16)
+        animate_location(body, (0, 0, 1.55), (0, 0, 1.7))
+
+    elif index % 3 == 2:
+        # Robotic hand.
+        cylinder("Robot wrist", (0, 0, 0.8), 0.35, 0.65, SILVER)
+        palm = cube("Mechanical palm", (0, 0, 1.35), (0.8, 0.35, 0.5), DARK)
+
+        for n in range(5):
+            x = -0.36 + n * 0.18
+            finger = cube(
+                "Mechanical finger",
+                (x, -0.02, 1.85),
+                (0.105, 0.14, 0.55),
+                SILVER
+            )
+            animate_rotation(finger, "x", 0.22)
+
+        animate_rotation(palm, "z", 0.12)
 
     else:
-        cube(
-            "Final EV",
-            (0, 0, 1),
-            (3.2, 1.4, .55),
-            BLUE,
-            .2
-        )
+        # Robotic sensor and scanning system.
+        sphere("Robot sensor housing", (0, 0, 1.5), (1.0, 0.6, 0.8), DARK)
+        sphere("Optical sensor", (0, -0.52, 1.5), (0.34, 0.12, 0.34), CYAN)
 
-        cube(
-            "Battery glow",
-            (0, 0, .48),
-            (2.2, .8, .16),
-            GREEN
+        ring = torus(
+            "Scanning ring",
+            (0, -0.61, 1.5),
+            0.65,
+            0.035,
+            GREEN,
+            (math.pi / 2, 0, 0)
         )
+        animate_rotation(ring, "z", math.tau)
 
-        for n in range(12):
-            o = sphere(
-                "Orbiting energy",
-                (
-                    math.cos(n) * 1.8,
-                    math.sin(n) * 1.3,
-                    1.2 + n % 3 * .2
-                ),
-                (.06, .06, .06),
+        for n in range(8):
+            particle = sphere(
+                "Sensor data point",
+                (math.cos(n) * 1.35, math.sin(n) * 1.1, 1.5 + n % 2),
+                (0.06, 0.06, 0.06),
                 CYAN
             )
-
-            animate_rot(o)
-            # --------------------------------------------------
-# SPACE SCENES
-# --------------------------------------------------
-
-def space(i):
-
-    if i == 1:
-        o = sphere(
-            "Blue planet",
-            (0, 0, 1.4),
-            (1.55,) * 3,
-            BLUE
-        )
-
-        torus(
-            "Planet orbit",
-            (0, 0, 1.4),
-            2.05,
-            .025,
-            CYAN,
-            (1.1, 0, 0)
-        )
-
-        animate_rot(o, amount=.35)
-
-    elif i == 2:
-        cyl(
-            "Satellite core",
-            (0, 0, 1.6),
-            .35,
-            1,
-            GOLD,
-            (0, math.pi / 2, 0)
-        )
-
-        for x in [-1.35, 1.35]:
-            o = cube(
-                "Solar array",
-                (x, 0, 1.6),
-                (1.2, .08, .85),
-                BLUE
+            animate_location(
+                particle,
+                particle.location.copy(),
+                (particle.location.x * 0.55, particle.location.y * 0.55, particle.location.z)
             )
 
-            animate_rot(o, axis="y", amount=.12)
 
-    elif i == 3:
-        sphere(
-            "Weather observation Earth",
-            (0, 0, 1.25),
-            (1.35,) * 3,
-            BLUE
+def build_space(index, rng):
+    if index % 3 == 1:
+        # Rotating planet and orbit.
+        planet = sphere("Detailed blue planet", (0, 0, 1.6), (1.55, 1.55, 1.55), EARTH)
+        animate_rotation(planet, "z", 0.5)
+
+        ring = torus(
+            "Planet orbital ring",
+            (0, 0, 1.6),
+            2.05,
+            0.025,
+            CYAN,
+            (1.1, 0.2, 0)
         )
+        animate_rotation(ring, "z", 0.8)
 
-        for n in range(3):
-            o = sphere(
-                "Cloud system",
-                (-.5 + n * .5, -1, 1.8 + n % 2 * .3),
-                (.55, .18, .2),
+        for n in range(18):
+            star = sphere(
+                "Distant star",
+                (
+                    rng.uniform(-4, 4),
+                    rng.uniform(-1, 3),
+                    rng.uniform(0.3, 5)
+                ),
+                (0.025, 0.025, 0.025),
                 WHITE
             )
 
-            animate_loc(
-                o,
-                (o.location.x + .8, o.location.y, o.location.z + .15)
-            )
+    elif index % 3 == 2:
+        # Satellite with solar panels.
+        core = cylinder(
+            "Satellite main body",
+            (0, 0, 1.6),
+            0.38,
+            0.9,
+            GOLD,
+            (0, math.pi / 2, 0)
+        )
+        animate_rotation(core, "x", 0.25)
 
-        for n in range(3):
-            animate_rot(
-                torus(
-                    "Atmosphere data orbit",
-                    (0, 0, 1.25),
-                    1.8 + n * .18,
-                    .018,
+        for x in (-1.4, 1.4):
+            panel = cube(
+                "Satellite solar panel",
+                (x, 0, 1.6),
+                (1.25, 0.08, 0.9),
+                BLUE
+            )
+            animate_rotation(panel, "y", 0.15)
+
+            for n in range(4):
+                cube(
+                    "Solar panel cell",
+                    (x - 0.38 + n * 0.25, -0.05, 1.6),
+                    (0.025, 0.025, 0.78),
                     CYAN,
-                    (1.2 + n * .25, 0, 0)
+                    0
                 )
-            )
-
-    elif i == 4:
-        cyl(
-            "Launch tower",
-            (-1.2, 0, 1.5),
-            .18,
-            3,
-            SILVER
-        )
-
-        r = cyl(
-            "Weather rocket",
-            (0, 0, 1.4),
-            .32,
-            2.3,
-            WHITE
-        )
-
-        sphere(
-            "Rocket nose",
-            (0, 0, 2.65),
-            (.32, .32, .55),
-            GOLD
-        )
-
-        animate_loc(r, (0, 0, 2))
 
     else:
-        o = sphere(
-            "Planet finale",
-            (0, 0, 1.35),
-            (1.5,) * 3,
-            BLUE
-        )
+        # Rocket launch.
+        rocket = cylinder("Rocket body", (0, 0, 1.4), 0.34, 2.0, WHITE)
+        cone("Rocket nose", (0, 0, 2.65), 0.34, 0.55, RED)
 
-        animate_rot(o, amount=.5)
+        for x in (-0.32, 0.32):
+            fin = cube("Rocket fin", (x, 0, 0.75), (0.16, 0.5, 0.65), RED)
+            animate_rotation(fin, "y", 0.08)
 
-        torus(
-            "Final orbital path",
-            (0, 0, 1.35),
-            2.1,
-            .025,
-            CYAN,
-            (1.1, 0, 0)
-        )
+        flame = cone("Rocket engine flame", (0, 0, 0.15), 0.22, 0.7, ORANGE)
+        animate_location(flame, (0, 0, 0.15), (0, 0, -0.45))
 
-        sat = cube(
-            "Orbiting satellite",
-            (2.1, 0, 2),
-            (.55, .35, .35),
-            GOLD
-        )
-
-        animate_rot(sat)
+        animate_location(rocket, (0, 0, 1.4), (0, 0, 2.0))
 
 
-# --------------------------------------------------
-# GADGET AND DISPLAY SCENES
-# --------------------------------------------------
+def build_battery(index, rng):
+    if index % 3 == 1:
+        # Large battery cell.
+        cell = cylinder("Battery cell", (0, 0, 1.35), 0.78, 1.9, GREEN)
+        cylinder("Battery top cap", (0, 0, 2.36), 0.68, 0.16, SILVER)
 
-def gadget(i):
-
-    if i == 1:
-        cube(
-            "Smartphone body",
-            (0, 0, 1.4),
-            (1.5, .18, 2.7),
-            DARK,
-            .16
-        )
-
-        cube(
-            "Glass screen",
-            (0, -.105, 1.4),
-            (1.38, .025, 2.52),
-            BLUE,
-            .1
-        )
-
-        sphere(
-            "Digital interface orb",
-            (0, -.35, 2),
-            (.38, .12, .38),
-            CYAN
-        )
-
-    elif i == 2:
-        for x in [-.62, .62]:
-            cube(
-                "AR lens",
-                (x, 0, 1.6),
-                (.95, .12, .65),
-                BLUE,
-                .16
-            )
-
-            torus(
-                "Lens rim",
-                (x, -.08, 1.6),
-                .42,
-                .035,
-                CYAN,
-                (math.pi / 2, 0, 0)
-            )
-
-        cube(
-            "Glasses bridge",
-            (0, 0, 1.62),
-            (.35, .12, .12),
-            SILVER
-        )
-
-        cube(
-            "Glasses arm",
-            (0, .35, 1.6),
-            (1.8, .09, .1),
-            DARK
-        )
-
-    elif i == 3:
-        cube(
-            "Processor package",
-            (0, 0, 1.4),
-            (1.25, .3, 1.25),
-            DARK,
-            .1
-        )
-
-        cube(
-            "Chip core",
-            (0, -.2, 1.4),
-            (.72, .08, .72),
-            GOLD
-        )
-
-        for n in range(8):
-            o = cube(
-                "Circuit trace",
-                (-1 + n * .28, -.08, .45),
-                (.035, .04, 1.1),
+        for n in range(4):
+            ring = torus(
+                "Charging energy ring",
+                (0, 0, 0.55 + n * 0.42),
+                0.88,
+                0.025,
                 CYAN
             )
+            animate_rotation(ring, "z", math.tau)
 
-            animate_loc(
-                o,
-                (o.location.x, o.location.y, o.location.z + .25)
+        animate_rotation(cell, "z", 0.18)
+
+    elif index % 3 == 2:
+        # Exploded battery modules.
+        cube("Battery base", (0, 0, 0.45), (2.8, 1.2, 0.18), DARK)
+
+        for n in range(7):
+            x = -1.15 + n * 0.38
+            module = cube(
+                "Battery module",
+                (x, 0, 1.0),
+                (0.29, 0.82, 0.52),
+                GREEN,
+                0.05
+            )
+            animate_location(
+                module,
+                (x, 0, 1.0),
+                (x, 0, 1.42 + (n % 2) * 0.12)
             )
 
-    elif i == 4:
-        sphere(
-            "Human head model",
-            (0, 0, 1.5),
-            (.55, .48, .72),
-            SILVER
-        )
-
+    else:
+        # Energy transfer visualization.
         for n in range(3):
-            o = cube(
-                "Floating AR panel",
-                (-1 + n, -.55, 2.4 + n % 2 * .3),
-                (.72, .035, .48),
+            battery = cube(
+                "Energy storage unit",
+                (-1.2 + n * 1.2, 0, 1.1),
+                (0.8, 0.65, 1.5),
                 BLUE
             )
 
-            animate_loc(
-                o,
-                (o.location.x, o.location.y, o.location.z + .18)
-            )
-
-    else:
-        cube(
-            "Future device",
-            (0, 0, 1.4),
-            (1.4, .18, 2.5),
-            DARK,
-            .16
-        )
-
-        cube(
-            "Glowing display",
-            (0, -.11, 1.4),
-            (1.28, .025, 2.32),
-            PURPLE
-        )
-
-        for n in range(5):
-            o = sphere(
-                "Interface particle",
-                (
-                    math.cos(n) * 1,
-                    -.3,
-                    1.2 + math.sin(n) * .8
-                ),
-                (.09,) * 3,
-                CYAN
-            )
-
-            animate_rot(o)
-
-
-# --------------------------------------------------
-# ROBOT SCENES
-# --------------------------------------------------
-
-def robot(i):
-
-    if i == 1:
-        sphere(
-            "Robot head",
-            (0, 0, 2.5),
-            (.62, .55, .62),
-            SILVER
-        )
-
-        cube(
-            "Robot torso",
-            (0, 0, 1.45),
-            (1.1, .7, 1.15),
-            DARK
-        )
-
-        cube(
-            "Robot visor",
-            (0, -.51, 2.5),
-            (.75, .045, .2),
-            CYAN
-        )
-
-        for x in [-.8, .8]:
-            a = cube(
-                "Robot arm",
-                (x, 0, 1.45),
-                (.25, .3, .9),
-                SILVER
-            )
-
-            animate_rot(
-                a,
-                axis="y",
-                amount=.18 if x > 0 else -.18
-            )
-
-        for x in [-.3, .3]:
             cube(
-                "Robot leg",
-                (x, 0, .5),
-                (.28, .35, .85),
-                SILVER
-            )
-
-    elif i == 2:
-        sphere(
-            "Robot sensor housing",
-            (0, 0, 1.5),
-            (1, .6, .85),
-            DARK
-        )
-
-        sphere(
-            "Optical sensor",
-            (0, -.55, 1.5),
-            (.38, .12, .38),
-            CYAN
-        )
-
-        animate_rot(
-            torus(
-                "Sensor scan ring",
-                (0, -.62, 1.5),
-                .62,
-                .025,
-                GREEN,
-                (math.pi / 2, 0, 0)
-            )
-        )
-
-    elif i == 3:
-        cyl(
-            "Robotic wrist",
-            (0, 0, 1),
-            .38,
-            .8,
-            SILVER
-        )
-
-        cube(
-            "Robotic palm",
-            (0, 0, 1.65),
-            (.85, .35, .45),
-            DARK
-        )
-
-        for n in range(4):
-            f = cube(
-                "Mechanical finger",
-                (-.3 + n * .2, -.02, 2.05),
-                (.12, .16, .55),
-                SILVER
-            )
-
-            animate_rot(f, axis="x", amount=.15)
-
-    elif i == 4:
-        cube(
-            "Robot service station",
-            (0, 0, .45),
-            (2.8, .65, .3),
-            DARK
-        )
-
-        for n in range(3):
-            b = sphere(
-                "Mini service robot",
-                (-.9 + n * .9, 0, 1.2),
-                (.35, .3, .42),
-                SILVER
-            )
-
-            animate_loc(
-                b,
-                (b.location.x + .15, 0, 1.35)
-            )
-
-    else:
-        sphere(
-            "Robot hero head",
-            (0, 0, 2.2),
-            (.72, .62, .7),
-            SILVER
-        )
-
-        cube(
-            "Robot hero chest",
-            (0, 0, 1),
-            (1.45, .75, 1),
-            BLUE,
-            .18
-        )
-
-        animate_rot(
-            torus(
-                "Power core",
-                (0, -.4, 1.2),
-                .28,
-                .06,
-                CYAN,
-                (math.pi / 2, 0, 0)
-            )
-        )
-
-
-# --------------------------------------------------
-# SCIENCE SCENES
-# --------------------------------------------------
-
-def science(i):
-
-    if i == 1:
-        sphere(
-            "Scientific core",
-            (0, 0, 1.4),
-            (.42,) * 3,
-            GOLD
-        )
-
-        for a in [0, math.pi / 3, -math.pi / 3]:
-            animate_rot(
-                torus(
-                    "Atomic orbit",
-                    (0, 0, 1.4),
-                    1.15,
-                    .025,
-                    CYAN,
-                    (a, .3, 0)
-                )
-            )
-
-    elif i == 2:
-        cyl(
-            "Research sample",
-            (0, 0, 1.2),
-            .62,
-            1.8,
-            GREEN
-        )
-
-        for n in range(5):
-            o = sphere(
-                "Molecular particle",
-                (math.cos(n) * .9, math.sin(n) * .9, 1.2),
-                (.16,) * 3,
-                GOLD
-            )
-
-            animate_rot(o)
-
-    elif i == 3:
-        sphere(
-            "Central molecule",
-            (0, 0, 1.5),
-            (.35,) * 3,
-            BLUE
-        )
-
-        for n in range(6):
-            sphere(
-                "Molecule node",
-                (
-                    math.cos(n) * 1,
-                    math.sin(n) * 1,
-                    1.5 + n % 2 * .3
-                ),
-                (.2,) * 3,
+                "Battery indicator",
+                (-1.2 + n * 1.2, -0.34, 1.2),
+                (0.48, 0.035, 0.85),
                 GREEN
             )
 
-    elif i == 4:
-        cube(
-            "Laboratory pedestal",
-            (0, 0, .4),
-            (2.4, 1.5, .45),
-            DARK
-        )
-
-        sphere(
-            "Experiment orb",
-            (0, 0, 1.65),
-            (.8,) * 3,
-            CYAN
-        )
-
-        for n in range(8):
-            o = sphere(
-                "Data particle",
-                (
-                    math.cos(n) * 1.25,
-                    math.sin(n) * 1.25,
-                    1.5
-                ),
-                (.07,) * 3,
-                GOLD
+        for n in range(12):
+            particle = sphere(
+                "Energy transfer particle",
+                (-1.5 + (n % 6) * 0.6, -0.1, 2.0 + (n % 3) * 0.15),
+                (0.07, 0.07, 0.07),
+                CYAN
+            )
+            animate_location(
+                particle,
+                particle.location.copy(),
+                (particle.location.x, -0.1, 0.6 + (n % 3) * 0.15)
             )
 
-            animate_loc(
-                o,
-                (
-                    o.location.x * .7,
-                    o.location.y * .7,
-                    o.location.z + .3
+
+def build_chip(index, rng):
+    if index % 3 == 1:
+        # Large microprocessor.
+        chip = cube("Microprocessor package", (0, 0, 1.4), (1.6, 0.35, 1.6), DARK, 0.12)
+        cube("Processor core", (0, -0.2, 1.4), (0.85, 0.08, 0.85), GOLD)
+
+        for n in range(8):
+            x = -0.7 + n * 0.2
+            for y in (-0.95, 0.95):
+                pin = cube("Processor contact", (x, y, 1.4), (0.07, 0.12, 0.12), SILVER)
+                animate_location(
+                    pin,
+                    pin.location.copy(),
+                    (x, y, 1.4 + 0.08)
                 )
+
+        animate_rotation(chip, "z", 0.12)
+
+    elif index % 3 == 2:
+        # Circuit board.
+        cube("Circuit board", (0, 0, 0.8), (3.0, 0.15, 2.4), GREEN)
+
+        for n in range(7):
+            x = -1.2 + n * 0.4
+            trace = cube(
+                "Circuit pathway",
+                (x, -0.1, 1.2),
+                (0.045, 0.035, 1.3),
+                GOLD,
+                0
+            )
+            animate_location(
+                trace,
+                trace.location.copy(),
+                (x, -0.1, 1.45)
+            )
+
+        for n in range(8):
+            sphere(
+                "Circuit signal",
+                (rng.uniform(-1.2, 1.2), -0.18, rng.uniform(0.2, 2.0)),
+                (0.07, 0.07, 0.07),
+                CYAN
             )
 
     else:
-        sphere(
-            "Discovery core",
-            (0, 0, 1.5),
-            (.65,) * 3,
-            GOLD
-        )
+        # Quantum / neural computing concept.
+        core = sphere("Quantum processing core", (0, 0, 1.5), (0.55, 0.55, 0.55), PURPLE)
 
         for n in range(4):
-            animate_rot(
-                torus(
-                    "Discovery energy ring",
-                    (0, 0, 1.5),
-                    1.15 + n * .2,
-                    .025,
-                    CYAN,
-                    (n * .4, .2, 0)
-                )
+            ring = torus(
+                "Quantum orbit",
+                (0, 0, 1.5),
+                1.0 + n * 0.25,
+                0.025,
+                CYAN,
+                (n * 0.45, n * 0.25, 0)
+            )
+            animate_rotation(ring, "z", math.tau)
+
+        for n in range(12):
+            node = sphere(
+                "Quantum node",
+                (
+                    math.cos(n) * 1.5,
+                    math.sin(n) * 1.5,
+                    1.5 + math.sin(n * 2) * 0.5
+                ),
+                (0.08, 0.08, 0.08),
+                GOLD
+            )
+            animate_location(
+                node,
+                node.location.copy(),
+                (node.location.x * 0.75, node.location.y * 0.75, node.location.z)
             )
 
 
-# --------------------------------------------------
-# SCENE BUILDERS
-# --------------------------------------------------
+def build_phone(index, rng):
+    if index % 3 == 1:
+        # Smartphone.
+        phone = cube("Smartphone body", (0, 0, 1.4), (1.45, 0.18, 2.65), DARK, 0.16)
+        cube("Phone glass display", (0, -0.105, 1.4), (1.31, 0.025, 2.48), BLUE, 0.08)
+        sphere("Interface light", (0, -0.19, 2.0), (0.38, 0.06, 0.38), CYAN)
+        animate_rotation(phone, "z", 0.12)
+
+    elif index % 3 == 2:
+        # Smart glasses.
+        for x in (-0.65, 0.65):
+            cube("Smart glasses lens", (x, 0, 1.65), (0.95, 0.12, 0.65), BLUE, 0.16)
+            torus(
+                "Lens frame",
+                (x, -0.08, 1.65),
+                0.42,
+                0.035,
+                CYAN,
+                (math.pi / 2, 0, 0)
+            )
+
+        cube("Glasses bridge", (0, 0, 1.65), (0.35, 0.12, 0.12), SILVER)
+        arm = cube("Glasses side arm", (0, 0.45, 1.65), (1.8, 0.09, 0.1), DARK)
+        animate_rotation(arm, "z", 0.08)
+
+    else:
+        # Floating digital interface.
+        for n in range(3):
+            panel = cube(
+                "Floating digital panel",
+                (-0.95 + n * 0.95, 0, 1.7 + (n % 2) * 0.35),
+                (0.72, 0.06, 1.15),
+                PURPLE if n == 1 else BLUE,
+                0.07
+            )
+            animate_location(
+                panel,
+                panel.location.copy(),
+                (panel.location.x, 0, panel.location.z + 0.18)
+            )
+
+        for n in range(10):
+            sphere(
+                "Interface data particle",
+                (rng.uniform(-1.5, 1.5), -0.2, rng.uniform(0.5, 2.8)),
+                (0.045, 0.045, 0.045),
+                CYAN
+            )
+
+
+def build_drone(index, rng):
+    # Quad-rotor drone with rotating propellers.
+    body = cube("Drone central body", (0, 0, 1.8), (1.1, 0.45, 0.32), DARK, 0.12)
+    sphere("Drone camera", (0, -0.28, 1.65), (0.22, 0.12, 0.18), CYAN)
+
+    for x in (-1, 1):
+        for y in (-0.75, 0.75):
+            arm = cube("Drone arm", (x * 0.65, y * 0.55, 1.8), (0.95, 0.1, 0.1), SILVER)
+            cylinder("Drone motor", (x * 1.1, y * 0.9, 1.8), 0.15, 0.18, GOLD)
+
+            propeller = cube(
+                "Spinning propeller",
+                (x * 1.1, y * 0.9, 1.92),
+                (0.9, 0.07, 0.025),
+                CYAN,
+                0.01
+            )
+            animate_rotation(propeller, "z", math.tau * 8)
+
+    animate_location(body, (0, 0, 1.8), (0.15, 0, 2.15))
+
+
+def build_medical(index, rng):
+    if index % 3 == 1:
+        # DNA double helix.
+        for n in range(28):
+            z = 0.3 + n * 0.09
+            angle = n * 0.42
+
+            x1 = math.cos(angle) * 0.7
+            y1 = math.sin(angle) * 0.7
+            x2 = math.cos(angle + math.pi) * 0.7
+            y2 = math.sin(angle + math.pi) * 0.7
+
+            sphere("DNA strand A", (x1, y1, z), (0.09, 0.09, 0.09), CYAN)
+            sphere("DNA strand B", (x2, y2, z), (0.09, 0.09, 0.09), PURPLE)
+
+            if n % 3 == 0:
+                bridge = cube(
+                    "DNA connecting rung",
+                    ((x1 + x2) / 2, (y1 + y2) / 2, z),
+                    (1.25, 0.045, 0.045),
+                    GOLD,
+                    0
+                )
+                bridge.rotation_euler[2] = angle
+
+    elif index % 3 == 2:
+        # Medical capsule / molecular model.
+        capsule = cylinder("Medical capsule", (0, 0, 1.3), 0.48, 1.5, WHITE)
+        cylinder("Capsule color half", (0, 0, 1.68), 0.485, 0.75, RED)
+        animate_rotation(capsule, "z", 0.3)
+
+        for n in range(12):
+            sphere(
+                "Molecular particle",
+                (
+                    math.cos(n) * 1.2,
+                    math.sin(n) * 1.2,
+                    1.3 + (n % 3) * 0.25
+                ),
+                (0.08, 0.08, 0.08),
+                GREEN
+            )
+
+    else:
+        # Robotic surgical arm.
+        base = cylinder("Surgical robot base", (0, 0, 0.5), 0.7, 0.3, DARK)
+        arm1 = cylinder("Surgical arm segment", (0, 0, 1.15), 0.18, 1.1, SILVER)
+        arm2 = cylinder("Surgical instrument", (0.5, 0, 1.8), 0.12, 0.85, CYAN)
+
+        animate_rotation(arm1, "y", 0.2)
+        animate_rotation(arm2, "x", 0.15)
+
+        sphere("Surgical tool tip", (0.5, -0.02, 2.25), (0.15, 0.15, 0.15), GOLD)
+
+
+def build_solar(index, rng):
+    if index % 3 == 1:
+        # Solar panel array.
+        for x in (-1.1, 0, 1.1):
+            panel = cube("Solar panel", (x, 0, 1.1), (0.95, 0.08, 1.65), BLUE)
+            animate_rotation(panel, "y", 0.12)
+
+            for n in range(5):
+                cube(
+                    "Solar cell line",
+                    (x - 0.36 + n * 0.18, -0.05, 1.1),
+                    (0.025, 0.025, 1.45),
+                    CYAN,
+                    0
+                )
+
+    elif index % 3 == 2:
+        # Wind turbine.
+        tower = cylinder("Wind turbine tower", (0, 0, 1.4), 0.13, 2.7, SILVER)
+        hub = sphere("Wind turbine hub", (0, 0, 2.8), (0.25, 0.25, 0.25), WHITE)
+
+        for n in range(3):
+            angle = n * math.tau / 3
+            blade = cube(
+                "Wind turbine blade",
+                (math.cos(angle) * 0.85, 0, 2.8 + math.sin(angle) * 0.85),
+                (0.12, 0.09, 1.4),
+                WHITE
+            )
+            blade.rotation_euler[1] = -angle
+            animate_rotation(blade, "y", 0.18)
+
+    else:
+        # Hydrogen / clean energy storage.
+        for x in (-0.8, 0.8):
+            cylinder("Hydrogen storage tank", (x, 0, 1.35), 0.48, 1.9, SILVER)
+            torus("Tank indicator ring", (x, 0, 1.35), 0.5, 0.025, CYAN)
+
+        for n in range(10):
+            particle = sphere(
+                "Energy particle",
+                (rng.uniform(-1.4, 1.4), -0.3, rng.uniform(0.4, 2.7)),
+                (0.06, 0.06, 0.06),
+                GREEN
+            )
+            animate_location(
+                particle,
+                particle.location.copy(),
+                (particle.location.x * 0.6, particle.location.y, particle.location.z + 0.3)
+            )
+
+
+def build_network(index, rng):
+    # Glowing connected network nodes.
+    nodes = []
+
+    for n in range(12):
+        angle = n * math.tau / 12
+        position = (
+            math.cos(angle) * 1.45,
+            math.sin(angle) * 0.8,
+            1.5 + math.sin(angle * 2) * 0.55
+        )
+
+        node = sphere("Network node", position, (0.13, 0.13, 0.13), CYAN)
+        nodes.append(position)
+
+        animate_location(
+            node,
+            position,
+            (position[0] * 0.85, position[1] * 0.85, position[2] + 0.12)
+        )
+
+    for n in range(len(nodes)):
+        start = nodes[n]
+        finish = nodes[(n + 1) % len(nodes)]
+
+        middle = (
+            (start[0] + finish[0]) / 2,
+            (start[1] + finish[1]) / 2,
+            (start[2] + finish[2]) / 2
+        )
+
+        direction = Vector(finish) - Vector(start)
+        length = direction.length
+
+        link = cylinder(
+            "Data connection",
+            middle,
+            0.025,
+            length,
+            BLUE
+        )
+        link.rotation_euler = direction.to_track_quat("Z", "Y").to_euler()
+
+    core = sphere("Network central hub", (0, 0, 1.5), (0.45, 0.45, 0.45), PURPLE)
+    animate_rotation(core, "z", math.tau)
+
+
+def build_science(index, rng):
+    if index % 3 == 1:
+        # Atomic structure.
+        sphere("Atomic nucleus", (0, 0, 1.5), (0.4, 0.4, 0.4), GOLD)
+
+        for angle in (0, math.pi / 3, -math.pi / 3):
+            ring = torus(
+                "Electron orbit",
+                (0, 0, 1.5),
+                1.1,
+                0.025,
+                CYAN,
+                (angle, 0.35, 0)
+            )
+            animate_rotation(ring, "z", math.tau)
+
+    elif index % 3 == 2:
+        # Molecular structure.
+        positions = []
+
+        for n in range(8):
+            angle = n * math.tau / 8
+            position = (
+                math.cos(angle) * 1.0,
+                math.sin(angle) * 0.8,
+                1.5 + math.sin(angle * 2) * 0.3
+            )
+            positions.append(position)
+            sphere("Molecule atom", position, (0.2, 0.2, 0.2), GREEN)
+
+        for n in range(len(positions)):
+            start = Vector(positions[n])
+            finish = Vector(positions[(n + 1) % len(positions)])
+            direction = finish - start
+
+            bond = cylinder(
+                "Molecular bond",
+                (start + finish) / 2,
+                0.045,
+                direction.length,
+                SILVER
+            )
+            bond.rotation_euler = direction.to_track_quat("Z", "Y").to_euler()
+
+    else:
+        # Scientific experiment chamber.
+        cube("Experiment platform", (0, 0, 0.45), (2.5, 1.6, 0.35), DARK)
+        orb = sphere("Experiment energy sphere", (0, 0, 1.65), (0.78, 0.78, 0.78), PURPLE)
+
+        for n in range(3):
+            ring = torus(
+                "Experiment energy field",
+                (0, 0, 1.65),
+                1.15 + n * 0.2,
+                0.025,
+                CYAN,
+                (n * 0.45, 0.2, 0)
+            )
+            animate_rotation(ring, "z", math.tau)
+
+        animate_scale(orb, (0.75, 0.75, 0.75), (0.9, 0.9, 0.9))
+
+
+# -------------------- BUILD DISPATCH --------------------
 
 BUILDERS = {
-    "ev": ev,
-    "space": space,
-    "gadget": gadget,
-    "robot": robot,
-    "science": science
+    "robot": build_robot,
+    "space": build_space,
+    "battery": build_battery,
+    "chip": build_chip,
+    "phone": build_phone,
+    "drone": build_drone,
+    "medical": build_medical,
+    "solar": build_solar,
+    "network": build_network,
+    "science": build_science
 }
-# --------------------------------------------------
-# BLENDER 5.3 ANIMATION COMPATIBILITY
-# --------------------------------------------------
 
-def smooth_animation_curves():
+
+def build_scene_visual(index, topic, scene_data):
+    prompt = str(scene_data.get("visual_prompt", ""))
+    combined_text = f"{topic} {prompt}"
+
+    kind = detect_kind(combined_text)
+    rng = make_rng(topic, prompt, index)
+
+    print(
+        f"Scene {index}: detected visual type = {kind}",
+        flush=True
+    )
+    print(
+        f"Visual prompt: {prompt[:250]}",
+        flush=True
+    )
+
+    setup_environment(index, rng, kind)
+
+    BUILDERS[kind](index, rng)
+
+
+# -------------------- ANIMATION SMOOTHING --------------------
+
+def smooth_animation():
     for obj in bpy.context.scene.objects:
+        animation_data = obj.animation_data
 
-        if not obj.animation_data:
+        if not animation_data:
             continue
 
-        action = obj.animation_data.action
+        action = animation_data.action
 
         if not action:
             continue
 
+        # Blender 5.x compatibility.
         if hasattr(action, "fcurves"):
-            for fc in action.fcurves:
-                for key in fc.keyframe_points:
-                    key.interpolation = "BEZIER"
+            for curve in action.fcurves:
+                for point in curve.keyframe_points:
+                    point.interpolation = "BEZIER"
 
 
-# --------------------------------------------------
-# OPTIMIZED RENDER SETTINGS
-# --------------------------------------------------
+# -------------------- RENDER SETTINGS --------------------
 
 def configure_render(scene):
+    available_engines = (
+        scene.render.bl_rna.properties["engine"].enum_items.keys()
+    )
 
-    scene.render.engine = "BLENDER_EEVEE"
+    if "BLENDER_EEVEE_NEXT" in available_engines:
+        scene.render.engine = "BLENDER_EEVEE_NEXT"
+    elif "BLENDER_EEVEE" in available_engines:
+        scene.render.engine = "BLENDER_EEVEE"
+    else:
+        raise RuntimeError("No supported EEVEE render engine found.")
 
-    # Preserve vertical 9:16 output.
-    scene.render.resolution_x = W
-    scene.render.resolution_y = H
+    scene.render.resolution_x = WIDTH
+    scene.render.resolution_y = HEIGHT
     scene.render.resolution_percentage = 70
 
     scene.render.fps = FPS
     scene.frame_start = 1
     scene.frame_end = END
 
-    # EEVEE performance settings.
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGB"
+    scene.render.image_settings.color_depth = "8"
+
+    scene.render.threads_mode = "FIXED"
+    scene.render.threads = 2
+
+    scene.render.use_file_extension = True
+    scene.render.film_transparent = False
+
+    scene.view_settings.view_transform = "Standard"
+    scene.view_settings.look = "Medium High Contrast"
+    scene.view_settings.exposure = 0
+    scene.view_settings.gamma = 1
+
+    # Keep render settings compatible across Blender versions.
     if hasattr(scene, "eevee"):
         eevee = scene.eevee
 
@@ -1136,97 +1151,34 @@ def configure_render(scene):
             eevee.taa_samples = 8
 
         if hasattr(eevee, "use_gtao"):
-            eevee.use_gtao = False
+            eevee.use_gtao = True
 
-        if hasattr(eevee, "use_soft_shadows"):
-            eevee.use_soft_shadows = False
+        if hasattr(eevee, "gtao_distance"):
+            eevee.gtao_distance = 3
 
-    # Disable costly effects when available.
-    if hasattr(scene, "render") and hasattr(scene.render, "use_compositing"):
-        scene.render.use_compositing = False
-
-    scene.render.threads_mode = "FIXED"
-    scene.render.threads = 2
-
-    scene.render.image_settings.file_format = "PNG"
-    scene.render.image_settings.color_mode = "RGB"
-
-    scene.render.resolution_percentage = 70
-
-    # Keep color management consistent.
-    scene.view_settings.view_transform = "Standard"
-    scene.view_settings.look = "Medium High Contrast"
-    scene.view_settings.exposure = 0
-    scene.view_settings.gamma = 1
+        if hasattr(eevee, "gtao_factor"):
+            eevee.gtao_factor = 1.25
 
 
-# --------------------------------------------------
-# RENDER ONE SCENE
-# --------------------------------------------------
+# -------------------- FFMPEG ENCODING --------------------
 
-def render_one(i, scene_data, topic):
+def encode_scene(index, prefix, frame_count):
+    output_mp4 = os.path.join(OUT, f"scene_{index:02}.mp4")
 
-    clear()
-
-    kind = category(
-        topic,
-        scene_data.get("visual_prompt", "")
-    )
-
-    print(
-        f"Scene {i}/5 uses {kind}; "
-        f"{scene_data.get('visual_prompt', '')[:90]}",
-        flush=True
-    )
-
-    setup(i)
-    BUILDERS[kind](i)
-
-    scene = bpy.context.scene
-
-    configure_render(scene)
-
-    prefix = os.path.join(
-        OUT,
-        f"scene_{i:02}_frame_"
-    )
-
-    scene.render.filepath = prefix
-
-    smooth_animation_curves()
-
-    # Remove old frames before rendering.
-    for old in glob.glob(prefix + "*.png"):
-        os.remove(old)
-
-    print(
-        f"Rendering scene {i}: {END} frames...",
-        flush=True
-    )
-
-    bpy.ops.render.render(animation=True)
-
-    frames = sorted(
-        glob.glob(prefix + "*.png")
-    )
-
-    if len(frames) != END:
-        raise RuntimeError(
-            f"Scene {i}: expected {END} frames, got {len(frames)}"
-        )
-
-    mp4 = os.path.join(
-        OUT,
-        f"scene_{i:02}.mp4"
-    )
-
-    cmd = [
+    command = [
         "ffmpeg",
         "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
         "-framerate",
         str(FPS),
+        "-start_number",
+        "1",
         "-i",
         prefix + "%04d.png",
+        "-frames:v",
+        str(frame_count),
         "-c:v",
         "libx264",
         "-pix_fmt",
@@ -1235,66 +1187,145 @@ def render_one(i, scene_data, topic):
         "ultrafast",
         "-crf",
         "21",
-        mp4
+        "-movflags",
+        "+faststart",
+        output_mp4
     ]
 
-    r = subprocess.run(
-        cmd,
+    result = subprocess.run(
+        command,
         capture_output=True,
         text=True
     )
 
-    if r.returncode:
+    if result.returncode != 0:
         raise RuntimeError(
-            f"FFmpeg scene {i} failed: {r.stderr[-1500:]}"
+            f"FFmpeg failed for scene {index}:\n{result.stderr[-2500:]}"
         )
 
-    # Delete temporary PNG frames after MP4 creation.
-    for f in frames:
-        os.remove(f)
+    if not os.path.exists(output_mp4):
+        raise RuntimeError(f"FFmpeg did not create {output_mp4}")
 
-    print(
-        f"Scene {i} complete: {mp4}",
-        flush=True
+    if os.path.getsize(output_mp4) < 10000:
+        raise RuntimeError(f"Scene {index} video file is unexpectedly small.")
+
+    return output_mp4
+
+
+# -------------------- RENDER ONE SCENE --------------------
+
+def render_one(index, scene_data, topic):
+    clear_scene()
+
+    build_scene_visual(index, topic, scene_data)
+
+    scene = bpy.context.scene
+    configure_render(scene)
+
+    scene.frame_set(1)
+    smooth_animation()
+
+    prefix = os.path.join(
+        OUT,
+        f"scene_{index:02}_frame_"
     )
 
+    scene.render.filepath = prefix
 
-# --------------------------------------------------
-# MAIN
-# --------------------------------------------------
+    frames = sorted(glob.glob(prefix + "*.png"))
 
-def main():
-
-    td = DATA.get("topic", {})
-
-    topic = (
-        td.get("topic", "")
-        if isinstance(td, dict)
-        else str(td)
-    )
-
-    scenes = DATA.get("scenes", [])
-
-    if len(scenes) < 5:
-        raise RuntimeError(
-            f"Need five scenes; got {len(scenes)}"
+    if len(frames) == END:
+        print(
+            f"Scene {index}: reusing {len(frames)} existing frames.",
+            flush=True
         )
+    else:
+        for old_file in frames:
+            os.remove(old_file)
 
-    scene_limit = int(os.getenv("SCENE_LIMIT", "5"))
+        old_mp4 = os.path.join(OUT, f"scene_{index:02}.mp4")
 
-    for i, s in enumerate(scenes[:scene_limit], 1):
+        if os.path.exists(old_mp4):
+            os.remove(old_mp4)
 
         print(
-            f"\n=== RENDERING SCENE {i}/5 ===",
+            f"Rendering scene {index}/5: {END} frames at {FPS} FPS",
             flush=True
         )
 
-        render_one(i, s, topic)
+        bpy.ops.render.render(animation=True)
+
+        frames = sorted(glob.glob(prefix + "*.png"))
+
+        if len(frames) != END:
+            raise RuntimeError(
+                f"Scene {index}: expected {END} frames, found {len(frames)}"
+            )
 
     print(
-        "\nBLENDER_SCENES_COMPLETE",
+        f"Encoding scene {index}/5...",
         flush=True
     )
+
+    output_mp4 = encode_scene(index, prefix, END)
+
+    # Remove temporary PNG files after successful encoding.
+    for frame in frames:
+        try:
+            os.remove(frame)
+        except OSError:
+            pass
+
+    print(
+        f"SCENE_{index:02}_COMPLETE: {output_mp4}",
+        flush=True
+    )
+
+
+# -------------------- MAIN --------------------
+
+def main():
+    topic_value = DATA.get("topic", "")
+
+    if isinstance(topic_value, dict):
+        topic = str(topic_value.get("topic", ""))
+    else:
+        topic = str(topic_value)
+
+    scenes = DATA.get("scenes", [])
+
+    if len(scenes) != SCENE_COUNT:
+        raise RuntimeError(
+            f"Expected exactly {SCENE_COUNT} scenes, received {len(scenes)}."
+        )
+
+    for index, scene_data in enumerate(scenes, start=1):
+        if not isinstance(scene_data, dict):
+            raise RuntimeError(f"Scene {index} must be a JSON object.")
+
+        if not str(scene_data.get("visual_prompt", "")).strip():
+            raise RuntimeError(
+                f"Scene {index} is missing its visual_prompt."
+            )
+
+    print("=" * 55, flush=True)
+    print("FUTURE TECH VISION - BLENDER RENDERER", flush=True)
+    print(f"Topic: {topic}", flush=True)
+    print(f"Total duration: {TARGET_DURATION:.2f} seconds", flush=True)
+    print(f"Each scene: {END / FPS:.2f} seconds", flush=True)
+    print(f"Frames per scene: {END}", flush=True)
+    print("=" * 55, flush=True)
+
+    for index, scene_data in enumerate(scenes, start=1):
+        print(
+            f"\n========== SCENE {index}/5 ==========",
+            flush=True
+        )
+
+        render_one(index, scene_data, topic)
+
+    print("\nALL FIVE SCENES RENDERED SUCCESSFULLY.", flush=True)
+    print("BLENDER_SCENES_COMPLETE", flush=True)
 
 
 if __name__ == "__main__":

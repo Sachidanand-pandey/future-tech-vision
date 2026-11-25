@@ -1,4 +1,4 @@
-
+﻿
 name: Future Tech Vision - Daily Shorts
 
 on:
@@ -148,3 +148,4 @@ jobs:
             output/subtitles_hi.srt
           if-no-files-found: ignore
           retention-days: 3
+

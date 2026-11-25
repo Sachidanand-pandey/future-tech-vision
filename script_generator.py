@@ -6,7 +6,7 @@ import requests
 from config import GROQ_KEY, GROQ_MODEL
 
 
-def ask_groq(messages, temperature=0.5):
+def ask_groq(messages, temperature=0.6):
 
     if not GROQ_KEY:
         raise RuntimeError(
@@ -33,6 +33,7 @@ def ask_groq(messages, temperature=0.5):
     }
 
     try:
+
         response = requests.post(
             url,
             headers=headers,
@@ -41,33 +42,51 @@ def ask_groq(messages, temperature=0.5):
         )
 
     except requests.exceptions.Timeout:
-        raise RuntimeError("Groq API request timed out.")
+
+        raise RuntimeError(
+            "Groq API request timed out."
+        )
 
     except requests.exceptions.RequestException as error:
-        raise RuntimeError(f"Groq connection failed: {error}")
+
+        raise RuntimeError(
+            f"Groq connection failed: {error}"
+        )
 
     if response.status_code != 200:
+
         raise RuntimeError(
             f"Groq error {response.status_code}: "
             f"{response.text[:1500]}"
         )
 
     try:
+
         result = response.json()
+
     except ValueError:
-        raise RuntimeError("Groq returned an invalid API response.")
+
+        raise RuntimeError(
+            "Groq returned an invalid API response."
+        )
 
     choices = result.get("choices", [])
 
     if not choices:
+
         raise RuntimeError(
             f"Groq returned no choices: {str(result)[:1500]}"
         )
 
-    content = choices[0].get("message", {}).get("content")
+    content = choices[0].get(
+        "message", {}
+    ).get("content")
 
     if not isinstance(content, str) or not content.strip():
-        raise RuntimeError("Groq returned empty content.")
+
+        raise RuntimeError(
+            "Groq returned empty content."
+        )
 
     content = content.strip()
 
@@ -78,133 +97,238 @@ def ask_groq(messages, temperature=0.5):
         flags=re.IGNORECASE
     )
 
-    content = re.sub(r"\s*```$", "", content)
+    content = re.sub(
+        r"\s*```$",
+        "",
+        content
+    )
 
     try:
+
         data = json.loads(content)
+
     except json.JSONDecodeError as error:
+
         raise RuntimeError(
             f"Groq returned invalid JSON: {error}\n"
             f"{content[:2000]}"
         )
 
     if not isinstance(data, dict):
-        raise RuntimeError("Groq response must be a JSON object.")
+
+        raise RuntimeError(
+            "Groq response must be a JSON object."
+        )
 
     return data
 
 
 def make_script(topic):
 
-    topic_name = topic["topic"]
+    if isinstance(topic, dict):
+
+        topic_name = topic.get("topic", "")
+        category = topic.get("category", "Technology")
+
+    else:
+
+        topic_name = str(topic)
+        category = "Technology"
+
+    if not topic_name.strip():
+
+        raise RuntimeError(
+            "No topic was provided to script_generator."
+        )
 
     prompt = f"""
-Create an engaging YouTube Short about:
+Create a high-quality YouTube Short for the channel
+Future Tech Vision.
 
+VIDEO TOPIC:
 {topic_name}
+
+CATEGORY:
+{category}
 
 VIDEO REQUIREMENTS:
 
 1. Duration: 35 to 45 seconds.
-2. Narration language: Natural Hindi.
-3. Subtitle language: English.
-4. Video title: English.
-5. Video description: English.
-6. Visual style: Ultra-realistic cinematic 3D documentary.
-7. Format: Vertical 9:16.
-8. Audience: General technology audience.
-9. Start with a powerful curiosity hook.
+2. Format: Vertical 9:16.
+3. Narration language: Natural conversational English.
+4. Subtitle language: Hindi in Devanagari script.
+5. Title and description: English.
+6. Visual style: Cinematic, realistic-looking 3D technology documentary.
+7. Audience: General technology audience.
+8. The video must be understandable without technical knowledge.
 
-NARRATION REQUIREMENTS:
+ENGLISH NARRATION:
 
-- Write the complete narration in natural Hindi.
-- Use Devanagari script.
-- Target 75 to 90 Hindi words.
-- Make it conversational and easy to understand.
-- Explain technical concepts in simple Hindi.
-- Avoid unnecessary English words.
-- Use English technical terms only when commonly used.
-- End with an interesting conclusion or question.
+- Generate exactly five narration lines, one for each scene.
+- The five lines together must contain approximately 75 to 90 words.
+- Use simple, natural spoken English.
+- Begin with a strong curiosity hook.
+- Explain the technology clearly.
+- Make the information interesting and educational.
+- End with a memorable conclusion or question.
+- Avoid unnecessary technical jargon.
+- Do not repeat sentences or facts.
+- Each scene narration line must continue naturally from the previous one.
+- The five narration lines together must form one complete story.
 
-SUBTITLE REQUIREMENTS:
+HINDI SUBTITLES:
 
-- Every subtitle must be in English.
-- Translate the corresponding Hindi narration naturally.
-- Keep subtitles short and easy to read.
-- Each subtitle must match its scene narration.
+- Write all subtitles in natural Hindi using Devanagari.
+- Translate each corresponding English scene narration accurately.
+- Do not use Hindi written in English letters.
+- Keep each subtitle short and readable.
+- Do not introduce additional facts.
+- Make sure each subtitle matches its scene narration.
+
+SCENE REQUIREMENTS:
+
+Generate EXACTLY FIVE scenes.
+
+Every scene must show a different part of the story.
+
+Scene 1:
+Introduce the topic with a visually interesting opening.
+
+Scene 2:
+Show how the technology works.
+
+Scene 3:
+Show a different technical detail, process or application.
+
+Scene 4:
+Show a real-world use, experiment or possible application.
+
+Scene 5:
+Show the outcome, future possibility or conclusion.
+
+Do not force these scene descriptions if they do not fit the topic.
+Choose the most suitable five moments for the actual subject.
+
+VISUAL PROMPT REQUIREMENTS:
+
+Every visual prompt must describe:
+
+- The main physical subject.
+- What the subject is doing.
+- The environment and background.
+- Lighting and materials.
+- Camera angle and camera movement.
+- A clear continuous action.
+
+Create cinematic, realistic-looking 3D documentary visuals.
+
+Use different environments and camera angles across the five scenes.
+
+Examples of environments:
+Research laboratories, factories, city streets, outer space,
+medical facilities, underwater environments, homes,
+industrial facilities and real-world technology applications.
+
+These are examples only. Select environments appropriate
+to the actual topic.
+
+IMPORTANT VISUAL RULES:
+
+- Do not repeat the same scene composition.
+- Do not use the same generic blue platform in every scene.
+- Do not use a showroom setup for every scene.
+- Avoid floating objects without a clear purpose.
+- Do not create a slideshow or still-image sequence.
+- Do not use split-screen or collage layouts.
+- No text, captions, logos or watermarks in visual prompts.
+- Describe realistic physical movement.
+- Do not claim generated visuals are real footage.
+
+FACT CHECKING:
+
+- Use scientifically credible information.
+- Do not invent statistics, dates or specifications.
+- Do not invent company announcements.
+- Distinguish commercially available technology from prototypes.
+- Distinguish research from future possibilities.
+- Use "may" or "could" for uncertain claims.
+- Do not present speculation as established fact.
+- Keep the story focused on the requested topic.
+
+YOUTUBE METADATA:
+
+- Title: Interesting English title, maximum 65 characters.
+- Description: Short and engaging English description.
+- Tags: Relevant technology keywords.
+- Fact note: Briefly explain established facts and uncertain claims.
 
 RETURN EXACTLY ONE VALID JSON OBJECT:
 
 {{
-    "title": "English title, maximum 65 characters",
-    "description": "Interesting English description",
+    "title": "English video title",
+    "description": "English video description",
     "tags": [
         "technology",
         "future",
-        "gadgets"
+        "innovation"
     ],
-    "narration_hi": "Complete Hindi narration in Devanagari",
-    "fact_note": "Explain established facts and uncertain claims",
+    "fact_note": "Established facts and uncertain claims",
     "scenes": [
         {{
-            "visual_prompt": "Detailed cinematic 3D visual prompt",
-            "caption_en": "English subtitle for this scene",
-            "narration_line_hi": "Hindi narration for this scene"
+            "visual_prompt": "Detailed cinematic 3D visual description",
+            "caption_hi": "Hindi subtitle in Devanagari",
+            "narration_line_en": "English narration for scene one"
+        }},
+        {{
+            "visual_prompt": "Different cinematic 3D visual description",
+            "caption_hi": "Hindi subtitle in Devanagari",
+            "narration_line_en": "English narration for scene two"
+        }},
+        {{
+            "visual_prompt": "Different cinematic 3D visual description",
+            "caption_hi": "Hindi subtitle in Devanagari",
+            "narration_line_en": "English narration for scene three"
+        }},
+        {{
+            "visual_prompt": "Different cinematic 3D visual description",
+            "caption_hi": "Hindi subtitle in Devanagari",
+            "narration_line_en": "English narration for scene four"
+        }},
+        {{
+            "visual_prompt": "Different cinematic 3D visual description",
+            "caption_hi": "Hindi subtitle in Devanagari",
+            "narration_line_en": "English narration for scene five"
         }}
     ]
 }}
 
-SCENE REQUIREMENTS:
-
-- Generate EXACTLY 5 scenes.
-- Do not generate 4, 6, 7 or any other number.
-- Each scene must contain:
-  visual_prompt
-  caption_en
-  narration_line_hi
-
-VISUAL PROMPT REQUIREMENTS:
-
-- Ultra-realistic cinematic 3D documentary style.
-- Vertical 9:16 composition.
-- Distinct visuals for every scene.
-- Professional cinematic lighting.
-- Detailed realistic environments.
-- Realistic materials and textures.
-- No text.
-- No logos.
-- No watermark.
-- Show clear visual action or movement in each scene.
-
-FACT CHECKING:
-
-- Do not invent specifications.
-- Do not invent dates.
-- Do not invent statistics.
-- Do not invent company announcements.
-- Distinguish existing technology from future concepts.
-- Use may or could for uncertain claims.
-
 IMPORTANT:
 
-- Use double quotes in JSON.
-- No trailing commas.
+- Return exactly five scenes.
+- Return one JSON object only.
+- Use valid JSON double quotes.
 - No Markdown.
 - No explanations outside JSON.
-- Return valid JSON only.
-- EXACTLY 5 scenes.
+- Do not include a separate full narration field.
+- The five scene narration lines will be combined into
+  the final English narration.
 """
+
 
     messages = [
         {
             "role": "system",
             "content": (
-                "You are a professional Hindi technology journalist "
-                "and YouTube Shorts scriptwriter. "
-                "Write natural Hindi narration in Devanagari "
-                "with accurate, concise English subtitles. "
-                "Generate engaging and factually responsible content. "
-                "Always return valid JSON containing exactly five scenes."
+                "You are a professional technology journalist, "
+                "science researcher and cinematic YouTube Shorts "
+                "scriptwriter for Future Tech Vision. "
+                "Create accurate, engaging educational stories. "
+                "Write natural English narration and accurate Hindi "
+                "subtitles in Devanagari. Create five distinct "
+                "cinematic 3D scene descriptions with different "
+                "actions, environments and camera angles. "
+                "Never invent scientific facts. Always return "
+                "valid JSON."
             )
         },
         {
@@ -213,80 +337,197 @@ IMPORTANT:
         }
     ]
 
-    print("\nGenerating Hindi technology script using Groq...")
+    print(
+        "\nGenerating English technology script using Groq...",
+        flush=True
+    )
 
-    data = ask_groq(messages, temperature=0.5)
+    data = ask_groq(
+        messages,
+        temperature=0.6
+    )
+
+    # STEP 1: Validate top-level fields
 
     required_fields = [
         "title",
         "description",
         "tags",
-        "narration_hi",
         "fact_note",
         "scenes"
     ]
 
     for field in required_fields:
+
         if field not in data:
+
             raise RuntimeError(
                 f"Generated script is missing field: {field}"
             )
 
-    if not isinstance(data["scenes"], list):
-        raise RuntimeError("Scenes must be a list.")
+    for field in [
+        "title",
+        "description",
+        "fact_note"
+    ]:
 
-    # Handle Groq returning more than five scenes.
-    if len(data["scenes"]) < 5:
-        raise RuntimeError(
-            f"Expected at least 5 scenes, received {len(data['scenes'])}."
-        )
+        if not isinstance(data[field], str) or not data[field].strip():
 
-    if len(data["scenes"]) > 5:
-        print(
-            f"Groq generated {len(data['scenes'])} scenes. "
-            "Keeping the first 5."
-        )
-        data["scenes"] = data["scenes"][:5]
-
-    # Validate all five scenes.
-    for index, scene in enumerate(data["scenes"]):
-
-        if not isinstance(scene, dict):
             raise RuntimeError(
-                f"Scene {index + 1} must be a JSON object."
+                f"Generated script has an empty or invalid {field}."
             )
 
-        for field in [
+    if len(data["title"]) > 65:
+
+        raise RuntimeError(
+            "Generated title is longer than 65 characters."
+        )
+
+    if not isinstance(data["tags"], list):
+
+        raise RuntimeError(
+            "Generated tags must be a list."
+        )
+
+    if not isinstance(data["scenes"], list):
+
+        raise RuntimeError(
+            "Generated scenes must be a list."
+        )
+
+    if len(data["scenes"]) != 5:
+
+        raise RuntimeError(
+            f"Expected exactly 5 scenes, received {len(data['scenes'])}."
+        )
+
+    # STEP 2: Validate each scene
+
+    scene_narration = []
+    hindi_captions = []
+    visual_prompts = []
+
+    for index, scene in enumerate(data["scenes"], start=1):
+
+        if not isinstance(scene, dict):
+
+            raise RuntimeError(
+                f"Scene {index} must be a JSON object."
+            )
+
+        required_scene_fields = [
             "visual_prompt",
-            "caption_en",
-            "narration_line_hi"
-        ]:
+            "caption_hi",
+            "narration_line_en"
+        ]
+
+        for field in required_scene_fields:
 
             value = scene.get(field)
 
             if not isinstance(value, str) or not value.strip():
+
                 raise RuntimeError(
-                    f"Scene {index + 1} is missing {field}."
+                    f"Scene {index} is missing {field}."
                 )
 
-    narration = data["narration_hi"]
+        scene_narration.append(
+            scene["narration_line_en"].strip()
+        )
 
-    if not isinstance(narration, str) or not narration.strip():
-        raise RuntimeError("Hindi narration is empty.")
+        hindi_captions.append(
+            scene["caption_hi"].strip()
+        )
+
+        visual_prompts.append(
+            scene["visual_prompt"].strip()
+        )
+
+    # STEP 3: Build one continuous English narration
+    # from the five scene narration lines.
+
+    narration = " ".join(scene_narration)
+
+    data["narration_en"] = narration
 
     word_count = len(narration.split())
 
-    if word_count < 60:
+    if word_count < 65 or word_count > 100:
+
         raise RuntimeError(
-            f"Hindi narration is too short: {word_count} words."
+            f"English narration has {word_count} words. "
+            "Expected approximately 75-90 words. "
+            "Please generate the script again."
         )
 
-    if not isinstance(data["tags"], list):
-        raise RuntimeError("Tags must be a list.")
+    # STEP 4: Check that scene visuals are not identical.
 
-    print("\nHindi script generated successfully!")
-    print("Title:", data["title"])
-    print("Hindi narration words:", word_count)
-    print("Scenes:", len(data["scenes"]))
+    normalized_prompts = [
+        re.sub(
+            r"\s+",
+            " ",
+            prompt.lower().strip()
+        )
+        for prompt in visual_prompts
+    ]
+
+    if len(set(normalized_prompts)) != 5:
+
+        raise RuntimeError(
+            "Some visual prompts are identical. "
+            "Five different scene descriptions are required."
+        )
+
+    # STEP 5: Final validation and output
+
+    data["scenes"] = [
+        {
+            "visual_prompt": visual_prompts[index],
+            "caption_hi": hindi_captions[index],
+            "narration_line_en": scene_narration[index]
+        }
+        for index in range(5)
+    ]
+
+    print(
+        "\nEnglish script generated successfully!",
+        flush=True
+    )
+
+    print(
+        "Category:",
+        category,
+        flush=True
+    )
+
+    print(
+        "Topic:",
+        topic_name,
+        flush=True
+    )
+
+    print(
+        "Title:",
+        data["title"],
+        flush=True
+    )
+
+    print(
+        "English narration words:",
+        word_count,
+        flush=True
+    )
+
+    print(
+        "Scenes:",
+        len(data["scenes"]),
+        flush=True
+    )
+
+    print(
+        "\nEnglish narration:",
+        narration,
+        flush=True
+    )
 
     return data
