@@ -13,12 +13,12 @@ load_dotenv()
 
 PRIMARY_VOICE = os.getenv(
     "EDGE_TTS_VOICE",
-    "en-US-GuyNeural"
+    "en-IN-PrabhatNeural"
 )
 
 BACKUP_VOICES = [
-    "en-US-AriaNeural",
-    "en-US-ChristopherNeural"
+    "en-IN-NeerjaExpressiveNeural",
+    "en-IN-NeerjaNeural"
 ]
 
 VOICE_RATE = os.getenv(

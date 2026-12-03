@@ -53,57 +53,65 @@ static func create_palette() -> Dictionary:
 	}
 
 
+static func _has_keyword(lower: String, word: String) -> bool:
+	if word.length() <= 3:
+		var rx := RegEx.new()
+		rx.compile("\\b" + word + "\\b")
+		return rx.search(lower) != null
+	return lower.contains(word)
+
+
 static func detect_kind(text: String) -> String:
 	var lower := text.to_lower()
 	var keywords := {
 		"robot": [
 			"robot", "humanoid", "android", "robotic", "mechanical arm",
 			"automation", "machine learning", "artificial intelligence",
-			"artificial neural", "ai assistant",
+			"artificial neural", "ai assistant", "origami", "swarm",
 		],
 		"space": [
-			"space", "planet", "mars", "moon", "satellite", "rocket",
-			"orbit", "astronaut", "galaxy", "universe", "telescope",
-			"spacecraft", "space station",
+			"space", "planet", "mars", "moon", "lunar", "satellite", "rocket",
+			"orbit", "orbital", "astronaut", "galaxy", "universe", "telescope",
+			"spacecraft", "space station", "thruster",
 		],
 		"battery": [
 			"battery", "solid-state", "solid state", "energy storage",
 			"lithium", "charging", "power cell", "electric vehicle",
-			"electric car", "ev", "electric motor",
+			"electric car", "ev", "electric motor", "supercapacitor",
 		],
 		"chip": [
-			"chip", "processor", "semiconductor", "microchip",
+			"chip", "processor", "semiconductor", "microchip", "photonic",
 			"quantum computer", "quantum computing", "data center",
-			"computer", "gpu", "cpu", "neural processor",
+			"computer", "gpu", "cpu", "neural processor", "neuromorphic",
 		],
 		"phone": [
 			"phone", "smartphone", "smart glasses", "wearable",
 			"augmented reality", "virtual reality", "display",
-			"foldable", "headset", "tablet",
+			"foldable", "headset", "tablet", "contact lens",
 		],
 		"drone": [
 			"drone", "flying car", "air taxi", "autonomous aircraft",
-			"electric aircraft", "uav", "robotic aircraft",
+			"electric aircraft", "uav", "robotic aircraft", "aviation",
 		],
 		"medical": [
 			"medical", "health", "biotech", "biotechnology", "gene",
 			"dna", "surgery", "medicine", "hospital", "prosthetic",
-			"nanotechnology", "nanobot",
+			"nanotechnology", "nanobot", "bioprinting", "bionic", "biosensor",
 		],
 		"solar": [
 			"solar", "wind turbine", "renewable", "clean energy",
 			"hydrogen", "fusion energy", "power grid", "climate",
-			"carbon capture",
+			"carbon capture", "photosynthesis", "piezoelectric", "radiative",
 		],
 		"network": [
 			"internet", "5g", "6g", "network", "communication",
 			"fiber optic", "wireless", "cloud computing", "cybersecurity",
-			"data transmission",
+			"data transmission", "laser", "quantum network",
 		],
 		"science": [
-			"molecule", "atom", "chemical", "material", "physics",
-			"scientific", "experiment", "laboratory", "crystal",
-			"magnetic", "superconductor",
+			"molecule", "atom", "chemical", "material", "metamaterial",
+			"physics", "scientific", "experiment", "laboratory", "crystal",
+			"magnetic", "superconductor", "graphene", "aerogel", "acoustic",
 		],
 	}
 
@@ -112,7 +120,7 @@ static func detect_kind(text: String) -> String:
 	for kind in keywords.keys():
 		var score := 0
 		for word in keywords[kind]:
-			if lower.contains(word):
+			if _has_keyword(lower, word):
 				score += 1
 		if score > best_score:
 			best_score = score

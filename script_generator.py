@@ -155,18 +155,18 @@ VIDEO REQUIREMENTS:
 
 1. Duration: 35 to 45 seconds.
 2. Format: Vertical 9:16.
-3. Narration language: Natural conversational English.
+3. Narration language: Natural conversational Indian English (clear, engaging, everyday English spoken in India).
 4. Subtitle language: Hindi in Devanagari script.
 5. Title and description: English.
 6. Visual style: Cinematic, realistic-looking 3D technology documentary.
-7. Audience: General technology audience.
+7. Audience: General Indian and global technology audience.
 8. The video must be understandable without technical knowledge.
 
 ENGLISH NARRATION:
 
 - Generate exactly five narration lines, one for each scene.
 - The five lines together must contain approximately 75 to 90 words.
-- Use simple, natural spoken English.
+- Use crisp, natural spoken Indian English suited for an Indian voiceover.
 - Begin with a strong curiosity hook.
 - Explain the technology clearly.
 - Make the information interesting and educational.
@@ -323,7 +323,7 @@ IMPORTANT:
                 "science researcher and cinematic YouTube Shorts "
                 "scriptwriter for Future Tech Vision. "
                 "Create accurate, engaging educational stories. "
-                "Write natural English narration and accurate Hindi "
+                "Write natural Indian English narration and accurate Hindi "
                 "subtitles in Devanagari. Create five distinct "
                 "cinematic 3D scene descriptions with different "
                 "actions, environments and camera angles. "
