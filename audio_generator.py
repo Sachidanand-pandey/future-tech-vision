@@ -116,12 +116,17 @@ def _generate_fish_audio(text: str, path: Path, api_key: str, reference_id: str)
 
 def _generate_xtts_clone(text: str, path: Path, sample_path: Path) -> Path:
     os.environ.setdefault("COQUI_TOS_AGREED", "1")
+    os.environ.setdefault("TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD", "1")
     try:
+        import torch
         from TTS.api import TTS
     except ImportError as exc:
         raise RuntimeError(
             "Offline voice cloning requires 'coqui-tts' and 'torch' on Python 3.12."
         ) from exc
+
+    cpu_threads = max(1, os.cpu_count() or 4)
+    torch.set_num_threads(cpu_threads)
 
     ref_wav = OUT / "voice_ref_22k.wav"
     temp_wav = OUT / "narration_en_temp.wav"
