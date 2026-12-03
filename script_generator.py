@@ -155,18 +155,18 @@ VIDEO REQUIREMENTS:
 
 1. Duration: 35 to 45 seconds.
 2. Format: Vertical 9:16.
-3. Narration language: Natural conversational Indian English (clear, engaging, everyday English spoken in India).
-4. Subtitle language: Hindi in Devanagari script.
+3. Narration language: Natural conversational Hindi in Devanagari script.
+4. Subtitle language: Clear, short English subtitles.
 5. Title and description: English.
 6. Visual style: Cinematic, realistic-looking 3D technology documentary.
 7. Audience: General Indian and global technology audience.
 8. The video must be understandable without technical knowledge.
 
-ENGLISH NARRATION:
+HINDI NARRATION:
 
-- Generate exactly five narration lines, one for each scene.
+- Generate exactly five narration lines, one for each scene, written in natural spoken Hindi (Devanagari script).
 - The five lines together must contain approximately 75 to 90 words.
-- Use crisp, natural spoken Indian English suited for an Indian voiceover.
+- Use simple, conversational everyday Hindi (common tech terms like AI, battery, chip, laser can be written naturally in Devanagari or kept simple).
 - Begin with a strong curiosity hook.
 - Explain the technology clearly.
 - Make the information interesting and educational.
@@ -176,12 +176,11 @@ ENGLISH NARRATION:
 - Each scene narration line must continue naturally from the previous one.
 - The five narration lines together must form one complete story.
 
-HINDI SUBTITLES:
+ENGLISH SUBTITLES:
 
-- Write all subtitles in natural Hindi using Devanagari.
-- Translate each corresponding English scene narration accurately.
-- Do not use Hindi written in English letters.
-- Keep each subtitle short and readable.
+- Write all subtitles in clear, natural English.
+- Translate each corresponding Hindi scene narration accurately.
+- Keep each subtitle short and readable on a vertical mobile screen.
 - Do not introduce additional facts.
 - Make sure each subtitle matches its scene narration.
 
@@ -276,28 +275,28 @@ RETURN EXACTLY ONE VALID JSON OBJECT:
     "scenes": [
         {{
             "visual_prompt": "Detailed cinematic 3D visual description",
-            "caption_hi": "Hindi subtitle in Devanagari",
-            "narration_line_en": "English narration for scene one"
+            "caption_en": "Short English subtitle for scene one",
+            "narration_line_hi": "Hindi narration in Devanagari for scene one"
         }},
         {{
             "visual_prompt": "Different cinematic 3D visual description",
-            "caption_hi": "Hindi subtitle in Devanagari",
-            "narration_line_en": "English narration for scene two"
+            "caption_en": "Short English subtitle for scene two",
+            "narration_line_hi": "Hindi narration in Devanagari for scene two"
         }},
         {{
             "visual_prompt": "Different cinematic 3D visual description",
-            "caption_hi": "Hindi subtitle in Devanagari",
-            "narration_line_en": "English narration for scene three"
+            "caption_en": "Short English subtitle for scene three",
+            "narration_line_hi": "Hindi narration in Devanagari for scene three"
         }},
         {{
             "visual_prompt": "Different cinematic 3D visual description",
-            "caption_hi": "Hindi subtitle in Devanagari",
-            "narration_line_en": "English narration for scene four"
+            "caption_en": "Short English subtitle for scene four",
+            "narration_line_hi": "Hindi narration in Devanagari for scene four"
         }},
         {{
             "visual_prompt": "Different cinematic 3D visual description",
-            "caption_hi": "Hindi subtitle in Devanagari",
-            "narration_line_en": "English narration for scene five"
+            "caption_en": "Short English subtitle for scene five",
+            "narration_line_hi": "Hindi narration in Devanagari for scene five"
         }}
     ]
 }}
@@ -311,7 +310,7 @@ IMPORTANT:
 - No explanations outside JSON.
 - Do not include a separate full narration field.
 - The five scene narration lines will be combined into
-  the final English narration.
+  the final Hindi narration.
 """
 
 
@@ -323,8 +322,8 @@ IMPORTANT:
                 "science researcher and cinematic YouTube Shorts "
                 "scriptwriter for Future Tech Vision. "
                 "Create accurate, engaging educational stories. "
-                "Write natural Indian English narration and accurate Hindi "
-                "subtitles in Devanagari. Create five distinct "
+                "Write natural Hindi narration in Devanagari and accurate "
+                "short English subtitles. Create five distinct "
                 "cinematic 3D scene descriptions with different "
                 "actions, environments and camera angles. "
                 "Never invent scientific facts. Always return "
@@ -338,7 +337,7 @@ IMPORTANT:
     ]
 
     print(
-        "\nGenerating English technology script using Groq...",
+        "\nGenerating Hindi technology script with English subtitles using Groq...",
         flush=True
     )
 
@@ -404,7 +403,7 @@ IMPORTANT:
     # STEP 2: Validate each scene
 
     scene_narration = []
-    hindi_captions = []
+    english_captions = []
     visual_prompts = []
 
     for index, scene in enumerate(data["scenes"], start=1):
@@ -417,8 +416,8 @@ IMPORTANT:
 
         required_scene_fields = [
             "visual_prompt",
-            "caption_hi",
-            "narration_line_en"
+            "caption_en",
+            "narration_line_hi"
         ]
 
         for field in required_scene_fields:
@@ -432,30 +431,30 @@ IMPORTANT:
                 )
 
         scene_narration.append(
-            scene["narration_line_en"].strip()
+            scene["narration_line_hi"].strip()
         )
 
-        hindi_captions.append(
-            scene["caption_hi"].strip()
+        english_captions.append(
+            scene["caption_en"].strip()
         )
 
         visual_prompts.append(
             scene["visual_prompt"].strip()
         )
 
-    # STEP 3: Build one continuous English narration
+    # STEP 3: Build one continuous Hindi narration
     # from the five scene narration lines.
 
     narration = " ".join(scene_narration)
 
-    data["narration_en"] = narration
+    data["narration_hi"] = narration
 
     word_count = len(narration.split())
 
-    if word_count < 65 or word_count > 100:
+    if word_count < 60 or word_count > 115:
 
         raise RuntimeError(
-            f"English narration has {word_count} words. "
+            f"Hindi narration has {word_count} words. "
             "Expected approximately 75-90 words. "
             "Please generate the script again."
         )
@@ -483,14 +482,14 @@ IMPORTANT:
     data["scenes"] = [
         {
             "visual_prompt": visual_prompts[index],
-            "caption_hi": hindi_captions[index],
-            "narration_line_en": scene_narration[index]
+            "caption_en": english_captions[index],
+            "narration_line_hi": scene_narration[index]
         }
         for index in range(5)
     ]
 
     print(
-        "\nEnglish script generated successfully!",
+        "\nHindi script generated successfully!",
         flush=True
     )
 
@@ -513,7 +512,7 @@ IMPORTANT:
     )
 
     print(
-        "English narration words:",
+        "Hindi narration words:",
         word_count,
         flush=True
     )
@@ -525,7 +524,7 @@ IMPORTANT:
     )
 
     print(
-        "\nEnglish narration:",
+        "\nHindi narration:",
         narration,
         flush=True
     )

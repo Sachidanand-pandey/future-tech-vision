@@ -87,7 +87,7 @@ def build_subtitle_filter(subtitle_path):
     return (
         f"subtitles='{srt}':"
         "force_style='"
-        "FontName=Noto Sans Devanagari,"
+        "FontName=Liberation Sans,"
         "FontSize=24,"
         "PrimaryColour=&H00FFFFFF,"
         "OutlineColour=&H00000000,"
@@ -134,7 +134,7 @@ def validate_final_video(final, voice_duration):
 
 
 def render_from_movie(movie_path, audio, subtitle_path):
-    """Encode raw Godot 3D movie with audio and Hindi subtitles in a single FFmpeg pass."""
+    """Encode raw Godot 3D movie with Hindi audio and English subtitles in a single FFmpeg pass."""
     OUT.mkdir(
         parents=True,
         exist_ok=True
@@ -151,17 +151,17 @@ def render_from_movie(movie_path, audio, subtitle_path):
         raise RuntimeError("3D movie file does not contain a video stream.")
 
     if not audio.exists():
-        raise FileNotFoundError(f"English narration not found: {audio}")
+        raise FileNotFoundError(f"Hindi narration not found: {audio}")
 
     if not has_stream(audio, "audio"):
         raise RuntimeError("Narration file does not contain an audio stream.")
 
     if not subtitle_path.exists():
-        raise FileNotFoundError(f"Hindi subtitles not found: {subtitle_path}")
+        raise FileNotFoundError(f"English subtitles not found: {subtitle_path}")
 
     voice_duration = get_duration(audio)
     if voice_duration <= 0:
-        raise RuntimeError("English narration is empty.")
+        raise RuntimeError("Hindi narration is empty.")
 
     movie_duration = get_duration(movie_path)
     if movie_duration < voice_duration - 0.15:
@@ -182,7 +182,7 @@ def render_from_movie(movie_path, audio, subtitle_path):
     final = OUT / "short.mp4"
 
     print(
-        "\nEncoding 1080x1920 Short with English narration and Hindi subtitles...",
+        "\nEncoding 1080x1920 Short with Hindi narration and English subtitles...",
         flush=True
     )
 

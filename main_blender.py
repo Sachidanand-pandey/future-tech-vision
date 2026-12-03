@@ -85,7 +85,7 @@ def validate_script(script):
 
     required_fields = [
         "title",
-        "narration_en",
+        "narration_hi",
         "scenes"
     ]
 
@@ -104,12 +104,12 @@ def validate_script(script):
         )
 
     if (
-        not isinstance(script["narration_en"], str)
-        or not script["narration_en"].strip()
+        not isinstance(script["narration_hi"], str)
+        or not script["narration_hi"].strip()
     ):
 
         raise RuntimeError(
-            "English narration is empty."
+            "Hindi narration is empty."
         )
 
     if (
@@ -130,25 +130,25 @@ def validate_script(script):
             )
 
         if (
-            "caption_hi" not in scene
-            or not isinstance(scene["caption_hi"], str)
-            or not scene["caption_hi"].strip()
+            "caption_en" not in scene
+            or not isinstance(scene["caption_en"], str)
+            or not scene["caption_en"].strip()
         ):
 
             raise RuntimeError(
-                f"Scene {index} has a missing or empty Hindi caption."
+                f"Scene {index} has a missing or empty English caption."
             )
 
         if (
-            "narration_en" in scene
+            "narration_line_hi" in scene
             and (
-                not isinstance(scene["narration_en"], str)
-                or not scene["narration_en"].strip()
+                not isinstance(scene["narration_line_hi"], str)
+                or not scene["narration_line_hi"].strip()
             )
         ):
 
             raise RuntimeError(
-                f"Scene {index} has invalid English narration."
+                f"Scene {index} has invalid Hindi narration."
             )
 
     print(
@@ -200,7 +200,7 @@ def main():
     # STEP 3: Generate script
 
     print(
-        "\nGenerating English narration and Hindi captions...",
+        "\nGenerating Hindi narration and English captions...",
         flush=True
     )
 
@@ -214,21 +214,21 @@ def main():
         flush=True
     )
 
-    # STEP 4: Generate English narration
+    # STEP 4: Generate Hindi narration
 
     print(
-        "\nGenerating English voice narration...",
+        "\nGenerating Hindi voice narration...",
         flush=True
     )
 
     audio = Path(
-        make_voice(script["narration_en"])
+        make_voice(script["narration_hi"])
     )
 
     if not audio.exists():
 
         raise RuntimeError(
-            f"English narration file not found: {audio}"
+            f"Hindi narration file not found: {audio}"
         )
 
     audio_duration = get_duration(audio)
@@ -240,7 +240,7 @@ def main():
         )
 
     print(
-        f"\nEnglish narration ready: {audio_duration:.2f} seconds",
+        f"\nHindi narration ready: {audio_duration:.2f} seconds",
         flush=True
     )
 
@@ -266,10 +266,10 @@ def main():
         flush=True
     )
 
-    # STEP 6: Generate Hindi subtitles
+    # STEP 6: Generate English subtitles
 
     captions = [
-        scene["caption_hi"]
+        scene["caption_en"]
         for scene in script["scenes"]
     ]
 
@@ -283,11 +283,11 @@ def main():
     if not subtitles.exists():
 
         raise RuntimeError(
-            "Hindi subtitle file was not created."
+            "English subtitle file was not created."
         )
 
     print(
-        "\nHindi subtitles ready!",
+        "\nEnglish subtitles ready!",
         flush=True
     )
 
@@ -410,9 +410,9 @@ def main():
             2
         ),
 
-        "language": "en",
+        "language": "hi",
 
-        "subtitle_language": "hi"
+        "subtitle_language": "en"
     }
 
     metadata_file = OUT / "metadata.json"
