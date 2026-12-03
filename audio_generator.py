@@ -122,7 +122,8 @@ def _generate_xtts_clone(text: str, path: Path, sample_path: Path) -> Path:
         from TTS.api import TTS
     except ImportError as exc:
         raise RuntimeError(
-            "Offline voice cloning requires 'coqui-tts' and 'torch' on Python 3.12."
+            f"Offline voice cloning import failed ({exc}). "
+            "Requires 'coqui-tts[codec]', 'torch', 'torchaudio', and 'torchcodec'."
         ) from exc
 
     cpu_threads = max(1, os.cpu_count() or 4)
