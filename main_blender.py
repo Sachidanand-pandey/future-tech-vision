@@ -8,18 +8,20 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from config import OUT
+from godot_renderer import find_godot, render_godot_movie
 from topic_generator import next_topic
 from script_generator import make_script
 from audio_generator import make_voice
 from subtitle_generator import make_srt
-from video_editor import render, get_duration
+from video_editor import render_from_movie, get_duration
 from thumbnail_generator import create_thumbnail
 
 
 ROOT = Path(__file__).resolve().parent
-BLENDER_SCRIPT = ROOT / "blender_render_scenes.py"
+GODOT_PROJECT = ROOT / "godot_3d" / "project.godot"
 
 SCENE_COUNT = 5
+GODOT_FPS = 24
 
 
 def save_json(path, data):
@@ -164,24 +166,15 @@ def main():
         exist_ok=True
     )
 
-    # STEP 1: Check Blender configuration
+    # STEP 1: Check Godot 3D configuration
 
-    exe = os.getenv(
-        "BLENDER_EXE",
-        "blender"
-    )
-
-    if not BLENDER_SCRIPT.exists():
+    if not GODOT_PROJECT.exists():
 
         raise FileNotFoundError(
-            f"Blender script not found: {BLENDER_SCRIPT}"
+            f"Godot project not found: {GODOT_PROJECT}"
         )
 
-    if exe != "blender" and not Path(exe).exists():
-
-        raise FileNotFoundError(
-            f"Blender executable not found: {exe}"
-        )
+    find_godot()
 
     # STEP 2: Generate a fresh topic
 
@@ -251,7 +244,7 @@ def main():
         flush=True
     )
 
-    # STEP 5: Prepare Blender render data
+    # STEP 5: Prepare 3D scene render data
 
     target_duration = audio_duration + 0.5
 
@@ -269,7 +262,7 @@ def main():
     )
 
     print(
-        f"\nBlender target duration: {target_duration:.2f} seconds",
+        f"\nGodot 3D target duration: {target_duration:.2f} seconds",
         flush=True
     )
 
@@ -298,37 +291,12 @@ def main():
         flush=True
     )
 
-    # STEP 7: Prepare clean Blender output folder
+    # STEP 7: Render five 3D scenes in one pass via Godot Movie Maker
 
-    clips_dir = OUT / "blender_clips"
-
-    clips_dir.mkdir(
-        parents=True,
-        exist_ok=True
-    )
-
-    # Remove old clips to prevent accidental reuse.
-
-    for old in clips_dir.glob("scene_*.mp4"):
-
-        old.unlink()
-
-    # STEP 8: Render five fresh Blender scenes
-
-    cmd = [
-        exe,
-        "-b",
-        "-t",
-        "2",
-        "-P",
-        str(BLENDER_SCRIPT),
-        "--",
-        str(script_path),
-        str(clips_dir)
-    ]
+    raw_avi = OUT / "raw_3d.avi"
 
     print(
-        "\nStarting Blender 3D scene rendering...",
+        "\nStarting Godot 3D scene rendering...",
         flush=True
     )
 
@@ -338,63 +306,18 @@ def main():
         flush=True
     )
 
-    result = subprocess.run(
-        cmd,
-        cwd=str(ROOT)
+    render_godot_movie(
+        script_path,
+        raw_avi,
+        fps=GODOT_FPS
     )
-
-    if result.returncode != 0:
-
-        raise RuntimeError(
-            f"Blender rendering failed with exit code {result.returncode}."
-        )
-
-    # Verify all five newly generated clips.
-
-    clips = sorted(
-        clips_dir.glob("scene_*.mp4")
-    )
-
-    if len(clips) != SCENE_COUNT:
-
-        raise RuntimeError(
-            f"Expected {SCENE_COUNT} fresh Blender clips, "
-            f"but found {len(clips)}."
-        )
-
-    for index, clip in enumerate(clips, start=1):
-
-        if clip.stat().st_size < 1000:
-
-            raise RuntimeError(
-                f"Blender scene {index} is empty or invalid."
-            )
 
     print(
-        "\nAll five Blender scenes rendered successfully!",
+        "\nAll five 3D scenes rendered successfully in Godot!",
         flush=True
     )
 
-    # STEP 9: Combine scenes, voice and subtitles
-
-    print(
-        "\nCreating final vertical video...",
-        flush=True
-    )
-
-    video, seconds = render(
-        clips,
-        audio,
-        subtitles
-    )
-
-    if not Path(video).exists():
-
-        raise RuntimeError(
-            "Final video was not created."
-        )
-
-    # STEP 10: Generate thumbnail
+    # STEP 8: Extract clean thumbnail frame & encode final vertical video
 
     print(
         "\nCreating video thumbnail...",
@@ -402,13 +325,33 @@ def main():
     )
 
     first_frame = extract_frame(
-        clips[0]
+        raw_avi
     )
 
     thumb = create_thumbnail(
         first_frame,
         script["title"]
     )
+
+    print(
+        "\nCreating final vertical video...",
+        flush=True
+    )
+
+    video, seconds = render_from_movie(
+        raw_avi,
+        audio,
+        subtitles
+    )
+
+    if raw_avi.exists():
+        raw_avi.unlink()
+
+    if not Path(video).exists():
+
+        raise RuntimeError(
+            "Final video was not created."
+        )
 
     # STEP 11: Prepare YouTube metadata
 

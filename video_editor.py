@@ -80,6 +80,147 @@ def escape_subtitle_path(path):
     return value
 
 
+def build_subtitle_filter(subtitle_path):
+
+    srt = escape_subtitle_path(subtitle_path)
+
+    return (
+        f"subtitles='{srt}':"
+        "force_style='"
+        "FontName=Noto Sans Devanagari,"
+        "FontSize=24,"
+        "PrimaryColour=&H00FFFFFF,"
+        "OutlineColour=&H00000000,"
+        "BorderStyle=1,"
+        "Outline=3,"
+        "Shadow=1,"
+        "Alignment=2,"
+        "MarginV=160"
+        "'"
+    )
+
+
+def validate_final_video(final, voice_duration):
+
+    if not final.exists() or final.stat().st_size < 100000:
+
+        raise RuntimeError(
+            "Final MP4 is missing or unexpectedly small."
+        )
+
+    if not has_stream(final, "video"):
+
+        raise RuntimeError(
+            "Final video does not contain a video stream."
+        )
+
+    if not has_stream(final, "audio"):
+
+        raise RuntimeError(
+            "Final video does not contain an audio stream."
+        )
+
+    final_duration = get_duration(final)
+
+    if abs(final_duration - voice_duration) > 1.0:
+
+        raise RuntimeError(
+            f"Final video duration mismatch. "
+            f"Video: {final_duration:.2f}s, "
+            f"Audio: {voice_duration:.2f}s."
+        )
+
+    return final_duration
+
+
+def render_from_movie(movie_path, audio, subtitle_path):
+    """Encode raw Godot 3D movie with audio and Hindi subtitles in a single FFmpeg pass."""
+    OUT.mkdir(
+        parents=True,
+        exist_ok=True
+    )
+
+    movie_path = Path(movie_path)
+    audio = Path(audio)
+    subtitle_path = Path(subtitle_path)
+
+    if not movie_path.exists():
+        raise FileNotFoundError(f"3D movie file not found: {movie_path}")
+
+    if not has_stream(movie_path, "video"):
+        raise RuntimeError("3D movie file does not contain a video stream.")
+
+    if not audio.exists():
+        raise FileNotFoundError(f"English narration not found: {audio}")
+
+    if not has_stream(audio, "audio"):
+        raise RuntimeError("Narration file does not contain an audio stream.")
+
+    if not subtitle_path.exists():
+        raise FileNotFoundError(f"Hindi subtitles not found: {subtitle_path}")
+
+    voice_duration = get_duration(audio)
+    if voice_duration <= 0:
+        raise RuntimeError("English narration is empty.")
+
+    movie_duration = get_duration(movie_path)
+    if movie_duration < voice_duration - 0.15:
+        raise RuntimeError(
+            f"3D movie is too short. Video: {movie_duration:.2f}s, "
+            f"Audio: {voice_duration:.2f}s."
+        )
+
+    subtitle_filter = build_subtitle_filter(subtitle_path)
+    video_filter = (
+        f"scale={WIDTH}:{HEIGHT}:flags=lanczos,"
+        "setsar=1,"
+        "eq=contrast=1.08:saturation=1.12,"
+        f"{subtitle_filter},"
+        "format=yuv420p"
+    )
+
+    final = OUT / "short.mp4"
+
+    print(
+        "\nEncoding 1080x1920 Short with English narration and Hindi subtitles...",
+        flush=True
+    )
+
+    run([
+        "ffmpeg",
+        "-y",
+        "-hide_banner",
+        "-loglevel", "error",
+        "-i", str(movie_path),
+        "-i", str(audio),
+        "-vf", video_filter,
+        "-map", "0:v:0",
+        "-map", "1:a:0",
+        "-t", f"{voice_duration:.3f}",
+        "-c:v", "libx264",
+        "-preset", "veryfast",
+        "-crf", "23",
+        "-c:a", "aac",
+        "-b:a", "160k",
+        "-af", "apad",
+        "-shortest",
+        "-r", str(FPS),
+        "-pix_fmt", "yuv420p",
+        "-movflags", "+faststart",
+        str(final)
+    ])
+
+    final_duration = validate_final_video(final, voice_duration)
+
+    print("\nVideo rendering completed successfully!", flush=True)
+    print("Final video:", final, flush=True)
+    print("Final duration:", round(final_duration, 2), "seconds", flush=True)
+    print("Resolution: 1080x1920", flush=True)
+    print("Frame rate:", FPS, "FPS", flush=True)
+
+    return final, final_duration
+
+
 def render(clips, audio, subtitle_path):
 
     OUT.mkdir(
@@ -302,22 +443,7 @@ def render(clips, audio, subtitle_path):
 
     # STEP 6: Prepare Hindi subtitles
 
-    srt = escape_subtitle_path(subtitle_path)
-
-    subtitle_filter = (
-        f"subtitles='{srt}':"
-        "force_style='"
-        "FontName=Noto Sans Devanagari,"
-        "FontSize=24,"
-        "PrimaryColour=&H00FFFFFF,"
-        "OutlineColour=&H00000000,"
-        "BorderStyle=1,"
-        "Outline=3,"
-        "Shadow=1,"
-        "Alignment=2,"
-        "MarginV=160"
-        "'"
-    )
+    subtitle_filter = build_subtitle_filter(subtitle_path)
 
     # STEP 7: Add English narration and Hindi subtitles
 
@@ -354,33 +480,7 @@ def render(clips, audio, subtitle_path):
 
     # STEP 8: Validate final video
 
-    if not final.exists() or final.stat().st_size < 100000:
-
-        raise RuntimeError(
-            "Final MP4 is missing or unexpectedly small."
-        )
-
-    if not has_stream(final, "video"):
-
-        raise RuntimeError(
-            "Final video does not contain a video stream."
-        )
-
-    if not has_stream(final, "audio"):
-
-        raise RuntimeError(
-            "Final video does not contain an audio stream."
-        )
-
-    final_duration = get_duration(final)
-
-    if abs(final_duration - voice_duration) > 1.0:
-
-        raise RuntimeError(
-            f"Final video duration mismatch. "
-            f"Video: {final_duration:.2f}s, "
-            f"Audio: {voice_duration:.2f}s."
-        )
+    final_duration = validate_final_video(final, voice_duration)
 
     print(
         "\nVideo rendering completed successfully!",
