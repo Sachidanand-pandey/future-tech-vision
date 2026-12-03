@@ -155,18 +155,18 @@ VIDEO REQUIREMENTS:
 
 1. Duration: 35 to 45 seconds.
 2. Format: Vertical 9:16.
-3. Narration language: Natural conversational Hindi in Devanagari script.
+3. Narration language: Natural everyday spoken Indian Hindi in Devanagari script (the way Indian tech creators speak—smooth, conversational, never stiff or bookish).
 4. Subtitle language: Clear, short English subtitles.
 5. Title and description: English.
 6. Visual style: Cinematic, realistic-looking 3D technology documentary.
-7. Audience: General Indian and global technology audience.
+7. Audience: General Indian technology audience.
 8. The video must be understandable without technical knowledge.
 
-HINDI NARRATION:
+INDIAN HINDI NARRATION:
 
-- Generate exactly five narration lines, one for each scene, written in natural spoken Hindi (Devanagari script).
+- Generate exactly five narration lines, one for each scene, written in natural spoken Indian Hindi (Devanagari script).
 - The five lines together must contain approximately 75 to 90 words.
-- Use simple, conversational everyday Hindi (common tech terms like AI, battery, chip, laser can be written naturally in Devanagari or kept simple).
+- Sound like an engaging Indian YouTube creator speaking natural everyday Hindi—avoid heavy, bookish, or overly formal Sanskritized words (for example, write common tech terms naturally in Devanagari like टेक्नोलॉजी, बैटरी, चिप, लेज़र, सोलर, रोबोट, इंटरनेट so the Hindi voiceover sounds crisp and natural).
 - Begin with a strong curiosity hook.
 - Explain the technology clearly.
 - Make the information interesting and educational.
@@ -322,8 +322,8 @@ IMPORTANT:
                 "science researcher and cinematic YouTube Shorts "
                 "scriptwriter for Future Tech Vision. "
                 "Create accurate, engaging educational stories. "
-                "Write natural Hindi narration in Devanagari and accurate "
-                "short English subtitles. Create five distinct "
+                "Write natural everyday spoken Indian Hindi narration in Devanagari "
+                "and accurate short English subtitles. Create five distinct "
                 "cinematic 3D scene descriptions with different "
                 "actions, environments and camera angles. "
                 "Never invent scientific facts. Always return "
